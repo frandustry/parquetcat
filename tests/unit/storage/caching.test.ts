@@ -10,6 +10,8 @@ class FakeFile implements RandomAccessFile {
   calls: Array<{ offset: number; length: number }> = []
   delayMs: number
   failWith: Error | null
+  active = 0
+  maxActive = 0
 
   constructor(size: number, options: { delayMs?: number; failWith?: Error } = {}) {
     this.size = size
@@ -20,22 +22,28 @@ class FakeFile implements RandomAccessFile {
 
   async read(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
     this.calls.push({ offset, length })
-    if (this.delayMs > 0) {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, this.delayMs)
-        signal?.addEventListener(
-          'abort',
-          () => {
-            clearTimeout(timer)
-            reject(new DOMException('Aborted', 'AbortError'))
-          },
-          { once: true },
-        )
-      })
+    this.active += 1
+    this.maxActive = Math.max(this.maxActive, this.active)
+    try {
+      if (this.delayMs > 0) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, this.delayMs)
+          signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer)
+              reject(new DOMException('Aborted', 'AbortError'))
+            },
+            { once: true },
+          )
+        })
+      }
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (this.failWith) throw this.failWith
+      return this.data.slice(offset, offset + length)
+    } finally {
+      this.active -= 1
     }
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-    if (this.failWith) throw this.failWith
-    return this.data.slice(offset, offset + length)
   }
 
   async close(): Promise<void> {}
@@ -56,12 +64,20 @@ describe('CachingRandomAccessFile', () => {
   it('serves read-ahead blocks from cache', async () => {
     const source = new FakeFile(300 * 1024)
     const file = cachingFile(source, { readAheadBytes: 128 * 1024 })
-    const first = await file.read(10, 10)
-    expect(first.length).toBe(10)
+    const first = await file.read(10, 5000)
+    expect(first.length).toBe(5000)
     expect(source.calls).toHaveLength(1)
     const second = await file.read(100, 100)
     expect(second.length).toBe(100)
     expect(source.calls).toHaveLength(1)
+  })
+
+  it('does not read ahead for tiny metadata reads', async () => {
+    const source = new FakeFile(300 * 1024)
+    const file = cachingFile(source, { readAheadBytes: 128 * 1024 })
+    await file.read(0, 4)
+    expect(source.calls).toHaveLength(1)
+    expect(source.calls[0]?.length).toBe(64 * 1024)
   })
 
   it('coalesces adjacent concurrent block requests into one fetch', async () => {
@@ -75,6 +91,18 @@ describe('CachingRandomAccessFile', () => {
     expect(source.calls).toHaveLength(1)
     expect(source.calls[0]?.length).toBe(128 * 1024)
     expect(events.some(event => event.blocks === 2)).toBe(true)
+  })
+
+  it('never exceeds the configured request concurrency', async () => {
+    const source = new FakeFile(2 * 1024 * 1024, { delayMs: 30 })
+    const file = cachingFile(source, { maxConcurrentRequests: 2, coalesceWindowMs: 1 })
+    await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        file.read(index * 200_000, 100),
+      ),
+    )
+    expect(source.maxActive).toBeLessThanOrEqual(2)
+    expect(source.calls.length).toBeGreaterThan(2)
   })
 
   it('deduplicates concurrent identical requests', async () => {

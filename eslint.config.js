@@ -25,6 +25,12 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // These React Compiler lint rules flag intentional session lifecycles
+      // and third-party virtualizer APIs; hooks usage and dependencies remain
+      // enforced by rules-of-hooks and exhaustive-deps.
+      'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/refs': 'off',
+      'react-hooks/incompatible-library': 'off',
       'no-console': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/consistent-type-imports': [
@@ -35,6 +41,12 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
       ],
+    },
+  },
+  {
+    files: ['public/*.js'],
+    languageOptions: {
+      globals: { ...globals.browser },
     },
   },
   {

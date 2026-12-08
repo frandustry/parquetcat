@@ -1,0 +1,607 @@
+import type { ReactNode } from 'react'
+import { Link } from '../router.js'
+import { SiteFooter, SiteHeader } from '../components/SiteChrome.js'
+import { config } from '../config.js'
+import { ExternalIcon } from '../components/Icons.js'
+
+const EFFECTIVE_DATE = '8 December 2026'
+
+function LegalPage({
+  title,
+  eyebrow,
+  summary,
+  children,
+}: {
+  title: string
+  eyebrow: string
+  summary?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="legal-page">
+      <SiteHeader />
+      <main id="main" className="legal-main">
+        <article className="legal-article">
+          <p className="eyebrow">{eyebrow}</p>
+          <h1>{title}</h1>
+          <p className="legal-meta">Effective {EFFECTIVE_DATE} · {config.companyName}</p>
+          {summary && <p className="legal-summary">{summary}</p>}
+          {children}
+        </article>
+      </main>
+      <SiteFooter />
+    </div>
+  )
+}
+
+export function PrivacyPage() {
+  return (
+    <LegalPage
+      eyebrow="Privacy"
+      title="Privacy Policy"
+      summary="ParquetCat is designed so that your dataset stays under your control. This policy describes exactly what the application and its static host can observe."
+    >
+      <h2>Who we are</h2>
+      <p>
+        ParquetCat is published by {config.companyName}, a company registered in{' '}
+        {config.companyJurisdiction} with company number {config.companyNumber}. References to
+        “ParquetCat”, “we”, “us” or “our” mean {config.companyName}.
+      </p>
+
+      <h2>The short version</h2>
+      <ul>
+        <li>Parquet files are processed locally in your browser.</li>
+        <li>We do not operate an application backend and do not receive dataset contents.</li>
+        <li>Google Drive requests are made by your browser directly to Google.</li>
+        <li>OAuth access tokens are held in memory only and are never persisted.</li>
+        <li>We use no analytics, tracking scripts, advertising or telemetry.</li>
+        <li>We do not sell user data.</li>
+      </ul>
+
+      <h2>Information processed in your browser</h2>
+      <p>
+        When you open a file, ParquetCat reads Parquet metadata and selected byte ranges. This
+        processing happens in your browser. The resulting metadata, previews, query results and
+        diagnostics remain in your browser tab’s memory. They are not transmitted to us.
+      </p>
+
+      <h2>Google Drive and Google user data</h2>
+      <p>
+        If you choose to open a file from Google Drive, ParquetCat uses Google Identity Services and
+        requests the <code>https://www.googleapis.com/auth/drive.file</code> scope. It does not
+        request full Drive access and does not request permission to create or modify files.
+      </p>
+      <p>
+        ParquetCat calls the Google Drive API directly from your browser to retrieve file metadata
+        and read byte ranges with HTTP Range requests. The access token is sent only to Google in an
+        Authorization header. The token is kept in JavaScript memory for the current tab, is never
+        written to localStorage, sessionStorage, IndexedDB or cookies, and is never placed in a URL.
+        Closing the tab or page discards it.
+      </p>
+      <p>
+        ParquetCat’s use of information received from Google APIs adheres to the{' '}
+        <a
+          href="https://developers.google.com/terms/api-services-user-data-policy"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements. ParquetCat uses Drive data only to provide its
+        file viewer and SQL features at your request; it does not transfer Drive data to third
+        parties, does not use it for advertising, and does not allow humans to read it. You can
+        revoke access at any time through your Google Account permissions.
+      </p>
+      <p>
+        ParquetCat does not modify Google Drive files. Requests are read-only GET requests.
+      </p>
+
+      <h2>Local storage on your device</h2>
+      <p>
+        ParquetCat currently stores two optional preferences in your browser’s localStorage:
+      </p>
+      <ul>
+        <li>your light or dark theme preference; and</li>
+        <li>
+          SQL query text history (up to 30 queries). Query results, dataset bytes and credentials
+          are not stored. Queries can contain literal values you typed, so avoid entering sensitive
+          literals if you do not want them retained locally.
+        </li>
+      </ul>
+      <p>
+        You can clear query history in the SQL panel and clear site data through your browser.
+        ParquetCat does not set its own cookies.
+      </p>
+
+      <h2>Hosting and connection metadata</h2>
+      <p>
+        ParquetCat is a static website. The hosting infrastructure used to serve its HTML,
+        JavaScript and WebAssembly files may process ordinary connection metadata such as IP
+        address, user agent, requested URL and timestamp for security, operations and abuse
+        prevention. We use no application-level analytics and do not receive dataset contents or
+        OAuth tokens through the host. Self-hosted deployments are governed by their operator’s
+        policies.
+      </p>
+      <p>
+        When Google Drive launches ParquetCat, the browser requests <code>/open</code> with a
+        URL-encoded <code>state</code> parameter containing the selected Drive file ID(s), an
+        optional resource key and a Drive user ID. That request URL may therefore appear in the
+        static host’s logs and in your browser history. It contains no OAuth token and no dataset
+        contents. Referrer headers are suppressed with <code>no-referrer</code> so the URL is not
+        sent to unrelated sites. If this metadata must not reach a third-party host, self-host
+        ParquetCat.
+      </p>
+
+      <h2>Third-party services</h2>
+      <p>
+        Google Identity Services is loaded from <code>accounts.google.com</code> when you choose to
+        connect Drive. Google may process authentication data under its own privacy policy. Google
+        may use cookies or similar storage for sign-in. No advertising or analytics SDKs are
+        included.
+      </p>
+      <p>
+        All other application dependencies, styles, fonts and WebAssembly assets are served from
+        the same static origin. No third-party CDN is used at runtime.
+      </p>
+
+      <h2>Retention and deletion</h2>
+      <p>
+        Dataset contents and metadata are retained only in your tab’s memory until the tab is
+        closed, the file is closed or the page is reloaded. We do not hold a server-side copy to
+        delete. You may clear local preferences through your browser. Access tokens expire
+        automatically and can be revoked through your Google Account.
+      </p>
+
+      <h2>Your rights</h2>
+      <p>
+        Because we do not receive your dataset or tokens, we generally cannot access, export or
+        delete data that never reached us. If you have a privacy question about the website or
+        hosting, use the <Link href="/support">Support page</Link>. Do not include dataset contents
+        or credentials in a support request.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        ParquetCat is a data engineering tool, not a service directed at children. It is not
+        intended for use by children under 13.
+      </p>
+
+      <h2>Changes</h2>
+      <p>
+        We will update this policy when the implementation changes. Material changes will be
+        reflected on this page with a new effective date. This policy describes the current
+        open-source implementation, not a future commercial service that has not been built.
+      </p>
+
+      <h2>No certification claims</h2>
+      <p>
+        ParquetCat has not obtained an independent security certification or completed an external
+        audit. Nothing on this page should be read as such a claim.
+      </p>
+    </LegalPage>
+  )
+}
+
+export function TermsPage() {
+  return (
+    <LegalPage
+      eyebrow="Legal"
+      title="Terms of Service"
+      summary="These terms govern use of the ParquetCat web application and its hosted deployment."
+    >
+      <h2>Acceptance</h2>
+      <p>
+        By using ParquetCat, you agree to these terms. If you do not agree, do not use the
+        application. If you use ParquetCat on behalf of an organisation, you confirm that you have
+        authority to accept these terms for that organisation.
+      </p>
+
+      <h2>The software</h2>
+      <p>
+        ParquetCat is free and open-source software licensed under the GNU Affero General Public
+        License, version 3 or later (AGPL-3.0-or-later). Your rights to copy, modify and distribute
+        the source code are governed by that licence. The source repository and licence text are
+        available on the <Link href="/licenses">Licences page</Link>.
+      </p>
+
+      <h2>Local processing</h2>
+      <p>
+        ParquetCat performs all dataset parsing, previewing and SQL execution inside your browser.
+        You are responsible for the files you open, the SQL you run, and ensuring you have the
+        right to access and process that data. Do not use the application to access data you are
+        not authorised to use.
+      </p>
+
+      <h2>Google Drive</h2>
+      <p>
+        Google Drive access is subject to Google’s terms and policies. ParquetCat requests only the
+        <code>drive.file</code> scope and only issues read requests. It does not guarantee that any
+        file will be accessible, intact, or supported. You can revoke access through your Google
+        Account.
+      </p>
+
+      <h2>No warranty</h2>
+      <p>
+        ParquetCat is provided “as is” and “as available”, without warranties of any kind, express
+        or implied, including merchantability, fitness for a particular purpose, title and
+        non-infringement. ParquetCat does not warrant that parsing, previews, SQL results or
+        exports are error-free. Always verify results against an independent source before relying
+        on them for decisions.
+      </p>
+
+      <h2>Limitation of liability</h2>
+      <p>
+        To the maximum extent permitted by applicable law, {config.companyName} will not be liable
+        for indirect, incidental, special, consequential or punitive damages, or for loss of data,
+        profits, revenue or business opportunity, arising from use of ParquetCat. Nothing in these
+        terms excludes liability that cannot lawfully be excluded.
+      </p>
+
+      <h2>Acceptable use</h2>
+      <p>
+        You must not use ParquetCat to violate law, infringe rights, bypass access controls, or
+        attack Google or any other service. The application has deliberate safety limits; you must
+        not attempt to circumvent them to harm the service or third parties.
+      </p>
+
+      <h2>Third-party components</h2>
+      <p>
+        ParquetCat uses third-party open-source libraries and Google Identity Services. Their
+        licences and terms continue to apply. See the <Link href="/licenses">Licences page</Link>.
+      </p>
+
+      <h2>Changes and availability</h2>
+      <p>
+        We may change or discontinue the hosted deployment. The AGPL source code remains available
+        subject to its licence. We may update these terms; continued use after an update means you
+        accept the revised terms.
+      </p>
+
+      <h2>Governing law</h2>
+      <p>
+        These terms are governed by the laws of {config.companyJurisdiction}. The courts of
+        England and Wales have exclusive jurisdiction, subject to any mandatory consumer
+        protections that apply to you.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        For legal or support questions, use the <Link href="/support">Support page</Link>. Company
+        details: {config.companyName}, registered in {config.companyJurisdiction}, company number{' '}
+        {config.companyNumber}.
+      </p>
+    </LegalPage>
+  )
+}
+
+export function AboutPage() {
+  return (
+    <LegalPage
+      eyebrow="About"
+      title="Query your data where it lives."
+      summary="ParquetCat is an open-source Parquet viewer and SQL workspace built around one rule: your dataset belongs to you."
+    >
+      <h2>Why another Parquet viewer?</h2>
+      <p>
+        Most browser-based data tools either ask you to upload a file or hide what happens to it.
+        ParquetCat takes the opposite approach. The browser reads the Parquet footer, fetches only
+        the byte ranges it needs, and runs SQL locally. There is no application backend that could
+        receive your dataset, and no telemetry that could describe it.
+      </p>
+
+      <h2>How it works</h2>
+      <ul>
+        <li>
+          A storage layer implements random-access reads over local files, generic HTTP ranges and
+          Google Drive media ranges. A bounded block cache coalesces adjacent requests and reports
+          observed bytes in Diagnostics.
+        </li>
+        <li>
+          Hyparquet parses the footer and selected row groups in a Web Worker, so the interface
+          stays responsive.
+        </li>
+        <li>
+          DuckDB-Wasm provides SQL for local files directly and for Drive files only through an
+          explicit, capped memory snapshot. Authenticated random access in DuckDB-Wasm is not
+          reliable enough to pretend otherwise.
+        </li>
+        <li>
+          A restrictive Content Security Policy allows the Google Identity Services script needed
+          for Drive and the WebAssembly runtime, but no analytics or third-party CDNs.
+        </li>
+      </ul>
+
+      <h2>What we deliberately do not do</h2>
+      <ul>
+        <li>No uploads, no server-side database, no server-side computation.</li>
+        <li>No tracking, analytics, advertising or data sale.</li>
+        <li>No modification of Drive files. The integration is read-only.</li>
+        <li>No silent whole-file download for range-based features.</li>
+        <li>No claim of certifications or audits we have not obtained.</li>
+      </ul>
+
+      <h2>Publisher</h2>
+      <p>
+        {config.companyName}
+        <br />
+        Registered in {config.companyJurisdiction}
+        <br />
+        Company number {config.companyNumber}
+      </p>
+      <p>
+        The software is licensed AGPL-3.0-or-later. Source and issue tracker:{' '}
+        <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer">
+          {config.repositoryUrl} <ExternalIcon width={14} height={14} />
+        </a>
+      </p>
+    </LegalPage>
+  )
+}
+
+export function SupportPage() {
+  return (
+    <LegalPage
+      eyebrow="Support"
+      title="Support and known limitations"
+      summary="ParquetCat is a small open-source project. Clear reports with synthetic data are far more useful than screenshots of real datasets."
+    >
+      <h2>Getting help</h2>
+      <p>
+        Use the project’s issue tracker at{' '}
+        <a href={`${config.repositoryUrl}/issues`} target="_blank" rel="noopener noreferrer">
+          {config.repositoryUrl}/issues
+        </a>
+        . For security vulnerabilities, use GitHub Security Advisories rather than a public issue.
+        Do not attach real datasets, access tokens, Drive file IDs, screenshots containing personal
+        data, or other credentials. A minimal synthetic Parquet file or error message is enough.
+      </p>
+
+      <h2>Known limitations</h2>
+      <ul>
+        <li>
+          <strong>Drive SQL requires a full snapshot.</strong> DuckDB-Wasm does not provide a
+          reliable authenticated range filesystem for Google Drive. The SQL tab offers an explicit
+          capped memory snapshot and refuses files above the configured cap. Metadata, schema and
+          range previews still work for those files.
+        </li>
+        <li>
+          <strong>Encrypted Parquet files are unsupported.</strong> ParquetCat rejects encrypted
+          footers rather than attempting decryption.
+        </li>
+        <li>
+          <strong>Google Drive shortcuts are not supported.</strong> Open the target file directly.
+        </li>
+        <li>
+          <strong>Workspace documents and Google Picker browsing are not supported.</strong> Only
+          blob <code>.parquet</code> files opened with the app are handled.
+        </li>
+        <li>
+          <strong>DECIMAL precision.</strong> Hyparquet converts decimals to JavaScript numbers.
+          Columns with more than about 15 significant digits may display rounded preview values.
+          INT64 values are preserved exactly as decimal strings.
+        </li>
+        <li>
+          <strong>Live Drive validation.</strong> The repository’s automated tests use mocks and
+          synthetic files. A real Google account is required to verify the OAuth consent screen,
+          Drive UI launch, resource-key access and browser CORS behaviour. See the setup guide.
+        </li>
+        <li>
+          <strong>Safety caps.</strong> Large footers, row groups, preview pages and SQL results are
+          bounded to protect the browser. The limits are documented in the diagnostics panel and
+          source configuration.
+        </li>
+      </ul>
+
+      <h2>Reporting a bug</h2>
+      <p>
+        Include the browser and version, the ParquetCat commit/version, the exact steps, the error
+        text, and a synthetic fixture when possible. If the issue involves Google Drive, state
+        whether the file was opened via Open with and whether a resource key was present, but do
+        not share the token. Reports are handled on a best-effort basis without a service-level
+        guarantee.
+      </p>
+
+      <h2>Security</h2>
+      <p>
+        See the <Link href="/security">Security page</Link> for the threat model, reporting
+        channel, and limitations. No external audit or certification has been performed.
+      </p>
+    </LegalPage>
+  )
+}
+
+export function LicensesPage() {
+  const dependencies = [
+    { name: 'React / React DOM', license: 'MIT', url: 'https://react.dev/' },
+    { name: 'hyparquet', license: 'MIT', url: 'https://github.com/hyparam/hyparquet' },
+    {
+      name: 'hyparquet-compressors',
+      license: 'MIT',
+      url: 'https://github.com/hyparam/hyparquet-compressors',
+    },
+    {
+      name: 'DuckDB-Wasm / DuckDB',
+      license: 'MIT',
+      url: 'https://github.com/duckdb/duckdb-wasm',
+    },
+    { name: 'Apache Arrow JS', license: 'Apache-2.0', url: 'https://arrow.apache.org/' },
+    {
+      name: 'TanStack Table / Virtual',
+      license: 'MIT',
+      url: 'https://tanstack.com/table',
+    },
+    { name: 'Vite (build tool)', license: 'MIT', url: 'https://vite.dev/' },
+    {
+      name: 'Hysnappy / fzstd and transitive codecs',
+      license: 'MIT / BSD-style',
+      url: 'https://github.com/hyparam/hyparquet-compressors',
+    },
+  ]
+  return (
+    <LegalPage
+      eyebrow="Open source"
+      title="Licences"
+      summary="ParquetCat is open-source software. It exists because of the libraries below and the people who maintain them."
+    >
+      <h2>ParquetCat</h2>
+      <p>
+        Copyright © 2026 {config.companyName}. Licensed under the GNU Affero General Public License,
+        version 3 or later. The complete licence is in the repository’s <code>LICENSE</code> file.
+        Source code is available at{' '}
+        <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer">
+          {config.repositoryUrl}
+        </a>
+        .
+      </p>
+
+      <h2>Runtime and direct dependencies</h2>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Component</th>
+              <th scope="col">Licence</th>
+              <th scope="col">Project</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dependencies.map(dependency => (
+              <tr key={dependency.name}>
+                <td>{dependency.name}</td>
+                <td>{dependency.license}</td>
+                <td>
+                  <a href={dependency.url} target="_blank" rel="noopener noreferrer">
+                    Link
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted">
+        Build-time and development dependencies are listed in <code>package-lock.json</code>. Their
+        full licence texts are distributed with the packages in <code>node_modules</code>. See
+        <code> THIRD_PARTY_NOTICES.md</code> in the repository for the generated notice inventory.
+      </p>
+
+      <h2>Google Identity Services</h2>
+      <p>
+        Google Identity Services is loaded from Google’s required origin and is subject to Google’s
+        terms. It is not redistributed by ParquetCat. No Google scripts are loaded until you choose
+        to connect Drive.
+      </p>
+
+      <h2>Trademarks</h2>
+      <p>
+        Apache, Apache Parquet, Google Drive and DuckDB are trademarks of their respective owners.
+        ParquetCat is not affiliated with or endorsed by Google, the Apache Software Foundation or
+        the DuckDB Foundation.
+      </p>
+    </LegalPage>
+  )
+}
+
+export function SecurityPage() {
+  return (
+    <LegalPage
+      eyebrow="Security"
+      title="Security model"
+      summary="ParquetCat treats Parquet files and launch parameters as untrusted. This page summarises the controls and the residual risks."
+    >
+      <h2>Principles</h2>
+      <ul>
+        <li>No application backend, no server-side dataset processing.</li>
+        <li>OAuth access tokens live in memory only and are never logged or persisted.</li>
+        <li>Google Drive integration is read-only and scoped to <code>drive.file</code>.</li>
+        <li>Dataset bytes are read directly by the browser; none are sent to the app host.</li>
+        <li>No analytics, tracking or advertising code is included.</li>
+      </ul>
+
+      <h2>Controls</h2>
+      <ul>
+        <li>
+          Strict Content Security Policy with self-hosted dependencies, WebAssembly permission
+          limited to the app origin, Google Identity Services explicitly allowlisted, and no
+          third-party CDN.
+        </li>
+        <li>
+          Strict parsing of the Drive <code>state</code> parameter: length caps, allowed actions,
+          validated file IDs and resource keys, and no echo of raw state.
+        </li>
+        <li>
+          Range responses require HTTP 206 for partial reads; unexpected whole-file 200 responses
+          are rejected. Byte lengths and readable Content-Range values are validated.
+        </li>
+        <li>
+          Bounded LRU memory, request concurrency, retries with jitter, timeouts and cancellation.
+        </li>
+        <li>
+          Parquet footer size, schema, row group and decompression safety caps; worker isolation for
+          parsing; SQL results bounded and read-only.
+        </li>
+        <li>Cell contents are rendered as text, never as HTML.</li>
+      </ul>
+
+      <h2>Residual risks and limitations</h2>
+      <ul>
+        <li>
+          Browser CORS may hide <code>Content-Range</code> on Drive media responses. ParquetCat
+          then validates status and exact body length but cannot verify the header. This is
+          documented in the diagnostics and does not silently accept full responses.
+        </li>
+        <li>
+          Malicious Parquet files remain an attack surface in the parser and decompressors.
+          ParquetCat applies budgets and caps but cannot prove the absence of all parser or
+          decompressor bugs.
+        </li>
+        <li>
+          An XSS vulnerability in this application or a dependency could expose in-memory tokens or
+          data. The CSP and dependency pinning reduce but do not eliminate this risk.
+        </li>
+        <li>
+          The hosting provider processes ordinary connection metadata. Self-hosters are responsible
+          for their own logs and policies.
+        </li>
+        <li>
+          Google Identity Services is third-party code loaded from Google’s origin. Google’s own
+          security and privacy terms apply.
+        </li>
+        <li>
+          No independent security audit or certification has been completed. Do not treat this page
+          as one.
+        </li>
+      </ul>
+
+      <h2>Reporting a vulnerability</h2>
+      <p>
+        Use GitHub Security Advisories in the{' '}
+        <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer">
+          project repository
+        </a>
+        . Do not open a public issue for a vulnerability, include access tokens, or attach real
+        datasets. Provide a minimal reproduction with synthetic data. We will acknowledge reports on
+        a best-effort basis and coordinate disclosure.
+      </p>
+    </LegalPage>
+  )
+}
+
+export function NotFoundPage() {
+  return (
+    <LegalPage
+      eyebrow="404"
+      title="That page does not exist"
+      summary="The link may be outdated. Your data was not sent anywhere."
+    >
+      <div className="state-actions">
+        <Link href="/" className="button button-primary">
+          Open a local file
+        </Link>
+        <Link href="/support" className="button button-secondary">
+          Support
+        </Link>
+      </div>
+    </LegalPage>
+  )
+}

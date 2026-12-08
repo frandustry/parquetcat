@@ -36,14 +36,14 @@ export const config = {
     maxResponseBytes: 96 * MIB,
     /** Maximum parquet footer bytes we will parse. */
     maxMetadataBytes: 64 * MIB,
-    /** Hyparquet's initial footer fetch (its default is 512 KiB). */
-    initialMetadataFetchBytes: 512 * KIB,
+    /** Initial footer fetch; hyparquet requests more if the footer is larger. */
+    initialMetadataFetchBytes: 64 * KIB,
     /** Total remote bytes one preview operation may request. */
     previewByteBudget: 64 * MIB,
     /** Uncompressed column-chunk cap for a selected preview column. */
-    maxSelectedColumnChunkUncompressedBytes: 1024 * MIB,
+    maxSelectedColumnChunkUncompressedBytes: 512 * MIB,
     /** Sum of uncompressed bytes across selected preview row groups. */
-    maxPreviewUncompressedBytes: 2048 * MIB,
+    maxPreviewUncompressedBytes: 1024 * MIB,
     /** Hard caps used by the preview UI and worker. */
     maxPreviewRows: 500,
     defaultPreviewRows: 100,
@@ -75,6 +75,6 @@ export const config = {
     maxOpenStateBytes: 16 * KIB,
     maxOpenStateIds: 20,
   },
-} as const
+}
 
 export type AppConfig = typeof config

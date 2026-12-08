@@ -1,4 +1,4 @@
-import { BlockCache } from './blockCache.js'
+import type { BlockCache } from './blockCache.js'
 import type { RandomAccessFile, StorageTelemetry } from './types.js'
 import { StorageError } from './types.js'
 import { isAbortError } from '../utils/errors.js'

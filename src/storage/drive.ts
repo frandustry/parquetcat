@@ -175,7 +175,6 @@ async function validToken(provider: () => Promise<string> | string): Promise<str
 function driveHeaders(token: string, fileId?: string, resourceKey?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
-    Accept: 'application/json',
   }
   if (fileId && resourceKey) {
     headers['X-Goog-Drive-Resource-Keys'] = driveResourceKeyHeader(fileId, resourceKey)
@@ -230,7 +229,7 @@ export async function fetchDriveFileMetadata(
   if (!isValidDriveId(fileId)) {
     throw new StorageError('invalid-argument', 'Invalid Google Drive file ID.')
   }
-  const fetchImpl = options.fetchImpl ?? fetch
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3)
   const timeoutMs = options.timeoutMs ?? 20_000
   const random = options.random ?? Math.random
@@ -251,7 +250,6 @@ export async function fetchDriveFileMetadata(
     }
     const timeout = withTimeout(options.signal, timeoutMs)
     let retryAfterMs: number | null = null
-    let timedOut = false
     try {
       const response = await fetchImpl(driveMetadataUrl(fileId), {
         method: 'GET',
@@ -328,13 +326,12 @@ export async function fetchDriveFileMetadata(
         detail,
       })
     } catch (error) {
-      timedOut = timeout.didTimeout()
       const storageError =
         error instanceof StorageError
           ? error
           : options.signal?.aborted
             ? new StorageError('aborted', 'The request was cancelled.', { cause: error })
-            : timedOut
+            : timeout.didTimeout()
               ? new StorageError('timeout', 'The Google Drive metadata request timed out.', {
                   cause: error,
                   retryable: true,

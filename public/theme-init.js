@@ -5,7 +5,7 @@
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
     var theme = stored === 'light' || stored === 'dark' ? stored : dark ? 'dark' : 'light'
     document.documentElement.dataset.theme = theme
-  } catch (_error) {
+  } catch {
     document.documentElement.dataset.theme = 'light'
   }
 })()

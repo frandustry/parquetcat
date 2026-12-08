@@ -246,7 +246,8 @@ export class HttpRangeFile extends BaseRandomAccessFile {
     this.size = options.size
     this.getHeaders = options.headers ?? (() => ({}))
     this.telemetry = options.telemetry
-    this.fetchImpl = options.fetchImpl ?? fetch
+    const providedFetch = options.fetchImpl ?? globalThis.fetch
+    this.fetchImpl = (input, init) => providedFetch(input, init)
     this.maxAttempts = Math.max(1, options.maxAttempts ?? 4)
     this.requestTimeoutMs = Math.max(1, options.requestTimeoutMs ?? 30_000)
     this.retryBaseDelayMs = Math.max(1, options.retryBaseDelayMs ?? 400)

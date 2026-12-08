@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://parquetcat.frandustry.com/</loc>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/about</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/privacy</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/terms</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/support</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/licenses</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+  <url>
+    <loc>https://parquetcat.frandustry.com/security</loc>
+    <changefreq>yearly</changefreq>
+  </url>
+</urlset>

@@ -14,6 +14,14 @@ export function formatBytes(bytes: number): string {
 }
 
 /** Format a bigint with locale grouping without converting it to Number. */
+export function formatByteValue(value: bigint | number): string {
+  if (typeof value === 'bigint') {
+    if (value >= 0n && value <= BigInt(Number.MAX_SAFE_INTEGER)) return formatBytes(Number(value))
+    return `${new Intl.NumberFormat('en-US').format(value)} B`
+  }
+  return formatBytes(value)
+}
+
 export function formatCount(value: bigint | number): string {
   if (typeof value === 'bigint') {
     return new Intl.NumberFormat('en-US').format(value)

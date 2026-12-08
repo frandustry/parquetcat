@@ -64,7 +64,10 @@ export class CachingRandomAccessFile extends BaseRandomAccessFile {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     const startedAt = this.now()
 
-    const loadEnd = Math.min(this.size, range.endExclusive + this.readAheadBytes)
+    // Tiny metadata reads (magic bytes, footer lengths) must not trigger a
+    // large read-ahead that could fetch most of a small file.
+    const readAhead = length >= 4096 ? this.readAheadBytes : 0
+    const loadEnd = Math.min(this.size, range.endExclusive + readAhead)
     const loadRange = { start: range.start, endExclusive: loadEnd }
     const blockIndices = this.cache.blockIndices(loadRange, this.size)
     const coverageBefore = this.cache.coverage(range.start, length)

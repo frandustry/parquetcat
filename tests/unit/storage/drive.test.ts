@@ -174,7 +174,7 @@ describe('GoogleDriveFile', () => {
   const attempts: HttpAttemptEvent[] = []
 
   function mediaResponse(range: string, body: Uint8Array, extra: Record<string, string> = {}): Response {
-    return new Response(body, {
+    return new Response(body.slice().buffer as ArrayBuffer, {
       status: 206,
       headers: {
         'Content-Range': `bytes ${range}/4096`,
