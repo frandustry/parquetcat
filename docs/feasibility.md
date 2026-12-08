@@ -280,3 +280,26 @@ The following require real credentials/accounts or a deployment:
 
 Until these are performed, the app and documentation must state that live Drive
 integration is prepared and mock-tested, not live-verified.
+
+## 9. Alternatives considered and rejected
+
+| Problem | Alternative | Why not chosen |
+|---|---|---|
+| Drive SQL authenticated random access | Add a token-bearing proxy or signed URL service | Adds an application backend or credential holder; violates the no-backend/privacy constraints |
+| Drive SQL authenticated random access | Pass the OAuth token into a DuckDB HTTP secret and query the Drive URL | Exposes the token to the SQL session, relies on unverified Wasm httpfs behaviour, and conflicts with the "credentials must not become accessible through SQL" requirement |
+| Large files with SQL | Silently download the whole file | Violates the no-silent-full-download requirement |
+| Drive SQL for files over the cap | Query a truncated/sample dataset without disclosure | Would produce misleading results; not implemented |
+| Cloudflare's 25 MiB asset limit | Serve the 34 MiB DuckDB Wasm from jsDelivr/R2 or a proxy | CDN violates the self-hosted/runtime dependency policy; R2 is an external dependency; a proxy is a backend. Same-origin 16 MiB parts are static and work for self-hosters |
+| Exact DECIMAL preview | Keep hyparquet's converted Number | Current upstream conversion; surfaced as a warning. A future custom decoder could preserve decimals as scaled integers |
+| Drive file discovery in the app | Google Picker / broader scopes | Out of scope for the Open-with-first release; would expand permissions and setup |
+| Encrypted Parquet | Ignore encryption or attempt decryption | Not supported; rejected explicitly rather than producing incorrect data |
+
+## 10. Verification environment
+
+- macOS developer environment, Node 24.18.0, Chromium 159 (Playwright headless).
+- All local/Drive tests used synthetic Parquet fixtures generated with DuckDB
+  2.0.1 and hyparquet-writer; fixtures are committed.
+- The Drive API, GIS token flow, resource-key access and CloudFront/Cloudflare
+  hosting were mocked or probed unauthenticated. No real Google account token
+  was used.
+- No public deployment was performed.
