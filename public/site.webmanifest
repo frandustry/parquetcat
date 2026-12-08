@@ -1,0 +1,17 @@
+{
+  "name": "ParquetCat",
+  "short_name": "ParquetCat",
+  "description": "A local-first Apache Parquet viewer and SQL workspace for Google Drive.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f2ea",
+  "theme_color": "#173f3a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

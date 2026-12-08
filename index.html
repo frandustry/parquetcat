@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--CSP_META-->
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="ParquetCat is a private, local-first Apache Parquet viewer and SQL workspace for Google Drive. Your data never leaves your browser."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f5f2ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191c1e" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <script src="/theme-init.js"></script>
+    <title>ParquetCat — query your data where it lives</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <div style="max-width: 40rem; margin: 4rem auto; padding: 0 1rem; font-family: sans-serif">
+        <h1>ParquetCat needs JavaScript</h1>
+        <p>
+          ParquetCat does all of its work in your browser. Nothing is sent to a server, but
+          JavaScript is required to read Parquet files.
+        </p>
+      </div>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
