@@ -1,0 +1,169 @@
+# Google Drive setup
+
+This guide configures a development or production deployment of ParquetCat for
+Google Drive. ParquetCat does not ship credentials and has not been submitted to
+the Google Workspace Marketplace.
+
+Official references:
+
+- [Configure a Drive UI integration](https://developers.google.com/workspace/drive/api/guides/enable-sdk)
+- [Open with integration](https://developers.google.com/workspace/drive/api/guides/integrate-open)
+- [Google Identity Services token model](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
+- [Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
+- [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
+
+## 1. Google Cloud project
+
+1. Create or select a project at https://console.cloud.google.com/.
+2. Enable **Google Drive API**.
+3. Configure the OAuth consent screen:
+   - App name, support email, logo, privacy policy and terms URLs. Use the
+     ParquetCat public pages (for example `/privacy`, `/terms`, `/support`).
+   - Add only the scope `https://www.googleapis.com/auth/drive.file`.
+   - While testing, add your Google account as a **Test user** if the app is in
+     testing status.
+   - `drive.install` is not required because ParquetCat never creates files.
+4. Create an **OAuth 2.0 Client ID** of type **Web application**.
+   - Authorised JavaScript origins:
+     - `https://parquetcat.frandustry.com`
+     - `http://localhost:5173` for local development (and the preview origin if
+       you use one, e.g. `http://127.0.0.1:4173`).
+   - Authorised redirect URIs are not needed for the GIS token model.
+5. Copy the client ID (not a client secret; there is no secret in a browser app)
+   into `.env.local`:
+
+   ```dotenv
+   VITE_GOOGLE_CLIENT_ID=1234567890-abc...apps.googleusercontent.com
+   VITE_SITE_URL=https://parquetcat.frandustry.com
+   VITE_REPOSITORY_URL=https://github.com/frandustry/parquetcat
+   ```
+
+6. Rebuild and deploy. The client ID is public configuration.
+
+## 2. Drive UI Integration
+
+In Google Cloud Console, configure **Drive UI Integration** (Google Workspace
+Marketplace → Drive app):
+
+- **Application name:** ParquetCat
+- **Open URL:** `https://parquetcat.frandustry.com/open`
+- **Default file extensions:** `parquet`
+- **Default MIME types:** `application/vnd.apache.parquet`
+- **Secondary MIME types/extensions:** leave empty. ParquetCat does not export
+  Google Workspace documents.
+- **Open with:** enabled.
+- **New/Importing:** disabled. ParquetCat is read-only and cannot create a file.
+- **Shortcuts:** ParquetCat intentionally rejects shortcuts; do not claim support.
+- If the console requires a verification or branding review, complete it in the
+  project owner's account. **Do not submit for review without explicit approval
+  from the product owner.**
+
+Drive appends a URL-encoded `state` query to the Open URL. ParquetCat expects the
+normal app-specific payload:
+
+```json
+{
+  "ids": ["FILE_ID"],
+  "resourceKeys": { "FILE_ID": "RESOURCE_KEY" },
+  "action": "open",
+  "userId": "USER_ID"
+}
+```
+
+Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file IDs.
+`resourceKeys` is optional; when present, the key is validated and sent in
+`X-Goog-Drive-Resource-Keys`.
+
+## 3. Runtime behaviour to verify
+
+1. Open a small `.parquet` file in Drive → right-click → **Open with →
+   ParquetCat**.
+2. Confirm the page is `/open?state=…`, the state is parsed, and the overview
+   loads.
+3. In browser devtools, confirm:
+   - `GET https://www.googleapis.com/drive/v3/files/{id}?fields=…` for metadata;
+   - `GET …?alt=media` with `Range: bytes=…`;
+   - `Authorization: Bearer …` and, if supplied,
+     `X-Goog-Drive-Resource-Keys: fileId/resourceKey`;
+   - no token in the URL, localStorage, sessionStorage, cookies or console;
+   - only 206 responses for partial reads; a 200 carrying the whole file is
+     rejected.
+4. Scroll/paginate data and confirm the network log shows range requests rather
+   than a whole-file download. A file smaller than the cache may be cached after
+   its footer/header ranges are read.
+5. In **Diagnostics**, confirm HTTP request count, actual bytes received and cache
+   hit rate. Metadata requests are excluded from the range-request metrics (the
+   UI states this).
+6. Wait for token expiry or simulate a 401; the viewer must keep the file open,
+   show an expired banner, and allow reconnect + retry.
+7. Test a file shared by link that provides a resource key. Because the token
+   model and browser CORS control header visibility, record whether
+   `Content-Range` is exposed. Do not claim it was verified until you have done
+   this.
+8. Test an inaccessible or revoked file (403/404), a trashed file, a shortcut,
+   a non-Parquet file, and a file whose owner disabled downloads. All should show
+   controlled errors.
+9. Test multiple selected files; ParquetCat shows a file tab per ID and keeps one
+   active session at a time.
+10. Verify that no Drive write, rename, share or delete request occurs.
+
+## 4. CORS and header visibility
+
+Google's media endpoint supports `Range` partial downloads. Live unauthenticated
+preflight checks from this repository on 2026-12-08 showed:
+
+- `Access-Control-Allow-Headers: authorization,range,x-goog-drive-resource-keys`
+- origin echoed for `https://parquetcat.frandustry.com` and localhost origins.
+
+A successful authenticated 206 response has not been verified with a real token
+in this environment. If JavaScript cannot read `Content-Range` because it is not
+exposed, ParquetCat validates status and exact body length and records
+`Content-Range` as unavailable in Diagnostics. It never accepts an unexpected
+full-file 200 for a partial request. This is a documented residual risk.
+
+## 5. SQL on Drive files
+
+DuckDB-Wasm does not provide a reliable public authenticated range filesystem for
+Drive. ParquetCat deliberately does **not** pass the OAuth token into DuckDB.
+Instead, the SQL tab offers an explicit, capped full-file snapshot:
+
+- The current default cap is 128 MiB (`VITE_DRIVE_SQL_SNAPSHOT_MIB`).
+- The user sees the exact file size and must confirm the download.
+- Above the cap SQL is disabled; metadata/preview still work.
+- The snapshot is held in the tab's memory and discarded on tab close or
+  “Discard SQL dataset”.
+- No token ever enters SQL or a query result.
+
+Do not represent this as range-based SQL. If Google adds a supported authenticated
+custom filesystem for DuckDB-Wasm, this can be revisited.
+
+## 6. OAuth verification and Marketplace
+
+Marketplace listing requirements change. Before any submission:
+
+- Complete the OAuth consent screen branding and verification requirements for
+  the requested scope.
+- Use the public privacy, terms, support, about and licence pages.
+- Confirm the published privacy policy matches the implementation, including
+  local storage and hosting logs.
+- Provide a demo video and test instructions if requested.
+- Explain the `drive.file` scope accurately: read-only access to files selected
+  via Open with.
+- Do not claim certifications, audits or capabilities that are not implemented.
+- Obtain explicit owner approval before submitting.
+
+ParquetCat is a static client-side app; there is no backend verification endpoint
+to provide.
+
+## 7. Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `redirect_uri_mismatch` | The JavaScript origin or OAuth client type is wrong. The token model needs the Web client and authorised origins, not a backend redirect. |
+| 401 after consent | Token expired/revoked, or consent was not completed. Reconnect. |
+| 403 “missing a valid API key” | The request did not carry an OAuth token (or the client configuration is wrong). ParquetCat never uses an API key in the browser. |
+| 404 with `drive.file` | The file was not granted to the app. Open it through Drive UI; the scope is intentionally not full Drive read access. |
+| CORS error on media | Check the origin and preflight headers. `X-Goog-Drive-Resource-Keys` must be allowed. |
+| Content-Range is null in JS | CORS did not expose the header. See the residual risk above. |
+| Google popup blocked | Allow popups for the site; retry the connect button. |
+| SQL disabled on Drive | The file exceeds the SQL snapshot cap or no snapshot was explicitly loaded. |

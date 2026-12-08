@@ -1,7 +1,8 @@
 # Phase 0 — Technical feasibility
 
 Date: 2026-12-08
-Status: completed with documented gaps
+Status: completed with documented gaps. Live Google Drive/GIS verification remains
+a manual step requiring a real OAuth client and test account.
 
 This record distinguishes **verified upstream behaviour** and **local automated
 tests** from things that still need live credentials or deployment. No live
@@ -91,9 +92,10 @@ Live unauthenticated probes against
 `https://www.googleapis.com/drive/v3/files/{id}?alt=media` on 2026-12-08:
 
 - `OPTIONS` preflight with origin `https://parquetcat.frandustry.com`, method
-  `GET`, requested headers `authorization,range` returned HTTP 200,
+  `GET`, requested headers
+  `authorization,range,x-goog-drive-resource-keys` returned HTTP 200,
   `access-control-allow-origin` for that origin, and
-  `access-control-allow-headers: authorization,range`.
+  `access-control-allow-headers: authorization,range,x-goog-drive-resource-keys`.
 - An unauthenticated `GET` returned HTTP 403 with CORS headers and JSON error
   content. It did not exercise a successful media response.
 - The error response's `access-control-expose-headers` did **not** include
@@ -119,8 +121,9 @@ Verified from hyparquet 1.34.3 source/types and the project README:
 
 - `AsyncBuffer` requires `byteLength` and an async `slice(start, end)`; perfect
   for range-backed files.
-- `parquetMetadataAsync` initially fetches the last 512 KiB by default, then
-  fetches more footer bytes if needed. It reads only the footer, not data.
+- `parquetMetadataAsync` fetches the last 512 KiB by default; ParquetCat passes
+  a 64 KiB initial fetch and lets hyparquet request more footer bytes if needed.
+  This avoids turning a small file's footer read into a whole-file read.
 - `parquetRead` supports `rowStart`, `rowEnd`, `columns`, chunk callbacks,
   filters, and an optional offset index (`useOffsetIndex`) to limit reads.
 - INT64 values are returned as `BigInt`; DECIMAL values are converted to JS
@@ -153,7 +156,7 @@ multiple row groups, snappy/zstd codecs, truncated file and invalid magic.
 
 ## 5. DuckDB-Wasm authenticated random access
 
-Investigated: DuckDB-Wasm 1.32.0 (DuckDB 1.4 LTS), current DuckDB-Wasm docs,
+Investigated: DuckDB-Wasm 1.32.0 (DuckDB 1.4.3), current DuckDB-Wasm docs,
 and upstream issues/discussions.
 
 Findings:
@@ -171,6 +174,16 @@ Findings:
   arbitrary user SQL and expands the attack surface beyond the storage layer.
 - There is no stable public API in DuckDB-Wasm 1.32.0 to register a custom
   authenticated, asynchronous `pread`-style filesystem from JavaScript.
+- The Wasm build does not bundle the Parquet/JSON extensions. The official
+  signed `wasm_eh` extensions for DuckDB 1.4.3 can be vendored and loaded via a
+  same-origin `custom_extension_repository`; autoload/autoinstall and the HTTP
+  filesystem can be disabled. SQL with literal external URLs is rejected in
+  addition to CSP enforcement.
+- The pinned build's `arrowLosslessConversion` bridge was found to expose
+  booleans as raw Int8 bitmap bytes and timestamps as Date64 milliseconds, so it
+  is disabled. The standard bridge preserves BigInt, exact Decimal objects, Bool
+  and List/Struct values. Timestamps are Date64 milliseconds; formatting carries
+  microsecond fractions. Preview timestamps remain millisecond-precision Dates.
 
 **Decision:** do not use DuckDB's remote HTTP path for Google Drive. Do not pass
 OAuth tokens into DuckDB.
@@ -191,10 +204,34 @@ SQL support is implemented through a verified alternative:
   query wrapping prevents DDL/DML; extension auto-load and external network
   access are restricted.
 
-**Not verified live:** DuckDB-Wasm's exact remote range/auth behavior from a
-browser against Drive. That path is deliberately not used by the product.
+**Verified in Chromium 159 with the production build:** local-file SQL
+registration, self-hosted signed extension loading, query execution,
+cancellation, CSV/JSON/Parquet export, persisted query history UI, and mocked
+Drive SQL snapshot. **Not verified live:** DuckDB-Wasm remote range/auth against
+Drive. That path is deliberately not used by the product.
 
-## 6. Static hosting and CSP
+## 6. Cloudflare Pages asset limit and static deployment
+
+Cloudflare Pages documents a 25 MiB limit per static asset (verified 2026-12-08).
+The DuckDB EH Wasm module is 34,242,586 bytes, so shipping it directly to Pages
+is not possible.
+
+Resolution implemented and built:
+
+- At build time, the pinned module is split into 16 MiB / 16 MiB / ~0.7 MiB
+  versioned parts plus a manifest.
+- At runtime, the browser fetches the same-origin parts, validates their sizes,
+  assembles a Blob URL, and passes it to `AsyncDuckDB.instantiate`; the URL is
+  revoked after initialization.
+- The build fails if the package version or vendored extension hashes change
+  without updating the pins.
+- The signed Parquet/JSON extensions are mirrored under
+  `/extension-repository/v1.4.3/wasm_eh/` and loaded from the app origin.
+
+This keeps deployment static and avoids R2, a proxy, a CDN, or an application
+backend. `find dist -type f -size +25M` is empty in CI.
+
+## 7. Static hosting and CSP
 
 - Vite produces static assets. DuckDB's `.wasm` and worker files are emitted by
   Vite from the npm package, not fetched from a CDN.
@@ -208,11 +245,15 @@ browser against Drive. That path is deliberately not used by the product.
   this is disclosed in the privacy policy. It is not used for analytics by the
   application.
 
-**Not verified live:** production hosting headers on Cloudflare Pages and
-cross-browser CSP compatibility. These are covered by the production-build E2E
-test and the manual deployment checklist.
+**Verified locally:** the production build's meta CSP and browser console (no
+violations) with mocked Google APIs; automated WCAG A/AA scans for home, overview,
+data and dark-mode data views; mocked Drive range/reauth flows.
 
-## 7. Remaining blockers and manual verification
+**Not verified live:** Cloudflare Pages deployment, host-level `_headers`,
+geo-distributed asset delivery, real Google sign-in popups, and cross-browser
+CSP/GIS behaviour. These are covered by the manual deployment checklist.
+
+## 8. Remaining blockers and manual verification
 
 The following require real credentials/accounts or a deployment:
 
@@ -232,6 +273,10 @@ The following require real credentials/accounts or a deployment:
    with browser network tools that only ranges are fetched.
 9. Run the manual accessibility and cross-browser checklist in
    `docs/deployment.md`.
+10. Verify the Cloudflare Pages preview serves all Wasm parts below 25 MiB,
+    the extension repository, SPA fallback, and the CSP headers.
+11. Re-run the production-build E2E suite against the deployed preview with a
+    real OAuth test account.
 
 Until these are performed, the app and documentation must state that live Drive
 integration is prepared and mock-tested, not live-verified.

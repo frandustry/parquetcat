@@ -1,7 +1,8 @@
 # ParquetCat implementation plan
 
-Status: active
+Status: release candidate (live Google Drive verification pending)
 Started: 2026-12-08
+Last updated: 2026-12-08
 Owner: FRANDUSTRY LIMITED
 
 This document records the implementation plan, architectural decisions, verified
@@ -24,14 +25,14 @@ reference deployment is Cloudflare Pages, using `public/_headers` and
 
 | # | Milestone | State | Exit criteria |
 |---|---|---|---|
-| 0 | Feasibility | In progress | Upstream protocols verified; adapters and footer read proven under tests; DuckDB limitation documented |
-| 1 | Storage core | Planned | Random-access adapters, LRU cache, coalescing, retries, cancellation and honest metrics with unit/integration tests |
-| 2 | Parquet engine | Planned | Worker-based metadata and preview, safety limits, exact INT64 handling, nullable/nested/timestamp/binary support |
-| 3 | Google Drive | Planned | Strict `/open` state parsing, memory-only GIS tokens, Drive range adapter, resource keys, reauth flow |
-| 4 | Viewer UI | Planned | Overview, virtualized data preview, schema tree, diagnostics; light/dark; keyboard and reduced-motion support |
-| 5 | SQL | Planned | DuckDB-Wasm worker engine; local files directly, Drive only through an explicitly confirmed bounded snapshot; bounded results; export; cancellation |
-| 6 | Hardening | Planned | CSP, security limits, malformed-input tests, accessibility review, privacy/legal pages |
-| 7 | Release readiness | Planned | Full test suite, CI, reproducible build, Google Drive setup and deployment docs |
+| 0 | Feasibility | Complete | Upstream protocols verified; local mocks tested; live Drive/GIS verification remains a documented manual step |
+| 1 | Storage core | Complete | Adapters, LRU, coalescing, retries, cancellation, metrics and tests passing |
+| 2 | Parquet engine | Complete | Worker metadata/preview, safety limits, exact INT64, nested/timestamp/binary handling and fixtures |
+| 3 | Google Drive | Implemented, mock-tested | Strict state parsing, memory-only GIS, Drive adapter, resource keys, reauth flow; live account pending |
+| 4 | Viewer UI | Complete | Overview, virtualized data, schema, diagnostics, light/dark, keyboard/reduced-motion |
+| 5 | SQL | Complete | Local files direct; Drive explicit capped snapshot; bounded read-only queries, export, cancellation |
+| 6 | Hardening | Complete for first release | CSP, caps, malformed-input tests, WCAG A/AA checks, privacy/legal pages |
+| 7 | Release readiness | Mostly complete | Tests/CI/docs ready; public deployment and live Drive verification intentionally not performed |
 
 A milestone is only complete when its tests pass and its limitations are
 documented.
@@ -62,13 +63,15 @@ Only one metadata/preview operation runs at a time. Cancellation bumps an
 operation generation, rejects pending slices, and aborts the matching HTTP
 requests on the main thread.
 
-### AD-004 — Interval LRU cache with a coalescing range loader
+### AD-004 — Block LRU cache with a coalescing range loader
 
-The cache stores non-overlapping byte segments up to a configurable limit.
-Reads expand through bounded read-ahead, and a short batching window merges
-overlapping/adjacent missing intervals into one HTTP request. In-flight work is
-deduplicated and cancelled when all of its waiters abort. Requests are limited
-by a semaphore. HTTP retries use exponential backoff with jitter.
+The cache stores 64 KiB blocks up to a configurable limit. Reads expand through
+read-ahead for reads of 4 KiB or more, and a short batching window merges
+adjacent missing blocks into one HTTP request. In-flight work is deduplicated
+and cancelled when all of its waiters abort. Blocks needed by an active read are
+pinned, bounding temporary cache overage. Requests are limited by a semaphore.
+HTTP retries use exponential backoff with jitter. A 64 KiB initial footer fetch
+avoids turning a small file's metadata read into a full-file read.
 
 The diagnostics object reports only observed values: HTTP attempts, bytes
 received, cache hits/misses, bytes served from cache, retries, cancellations and
@@ -116,13 +119,17 @@ This is a disclosed alternative, not hidden full-file download. See
 ### AD-007 — Query safety
 
 - Only read-only queries are accepted: `SELECT`, `WITH`, `FROM`, `SUMMARIZE`,
-  `DESCRIBE`, `SHOW`, `EXPLAIN`.
+  `DESCRIBE`, `SHOW`, `EXPLAIN` (not `EXPLAIN ANALYZE`). External URL literals
+  are rejected, in addition to the CSP and disabled DuckDB HTTP filesystem/fetch
+  controls.
 - `SELECT`/`WITH`/`FROM`/`SUMMARIZE` are wrapped in `SELECT * FROM (<query>) …
   LIMIT N+1`, which both bounds materialisation and prevents data-modifying
   statements from parsing.
 - Multiple statements are rejected with a small quote/comment-aware scanner.
-- DuckDB extension auto-install/auto-load is disabled. External URLs are not
-  fetched by ParquetCat SQL; the CSP also blocks unlisted network origins.
+- DuckDB extension auto-install/auto-load is disabled and its HTTP filesystem is
+  disabled. Literal external URLs in SQL are rejected; the CSP additionally
+  blocks unlisted network origins. Dynamically constructed URLs remain a
+  residual risk bounded by the CSP and query cancellation.
 - Result rows are materialised with a bound; cancellation calls the DuckDB
   connection's cancellation API.
 - Exports (`COPY … TO` + virtual FS read-back) are bounded by the same limit.
@@ -148,12 +155,41 @@ self-hosted. The only required third-party runtime origin is Google Identity
 Services (`accounts.google.com/gsi/`), which Google does not support
 self-hosting. No analytics scripts.
 
-### AD-010 — Toolchain versions
+### AD-010 — Cloudflare Pages 25 MiB asset limit
+
+Cloudflare Pages limits each static asset to 25 MiB. The DuckDB EH Wasm module is
+about 34 MiB. A build plugin splits it into three versioned same-origin parts
+(16 MiB, 16 MiB, ~0.7 MiB) with a JSON manifest; the browser validates sizes and
+assembles the parts into a Blob URL only when SQL is opened. The URL is revoked
+after instantiation. No full Wasm asset is shipped and no CDN is used.
+
+### AD-011 — Self-hosted signed DuckDB extensions
+
+DuckDB's Parquet and JSON extensions are not bundled in the Wasm module. The
+official signed `wasm_eh` extensions for the pinned DuckDB 1.4.3 runtime are
+vendored under `public/extension-repository/v1.4.3/wasm_eh/` and loaded through
+`custom_extension_repository` pointing at the app's own origin. SHA-256 hashes are
+pinned and checked at build time; DuckDB signature verification remains enabled.
+Autoinstall/autoload and the HTTP filesystem are disabled, and SQL with external
+URL literals is rejected. This avoids an extension CDN and keeps deployment
+static.
+
+### AD-012 — DuckDB Arrow bridge configuration
+
+`arrowLosslessConversion` is disabled: in the pinned build it returns booleans as
+raw Int8 bitmap bytes and timestamps as Date64 milliseconds. The standard bridge
+preserves INT64 as BigInt, Decimal values as exact decimal objects, booleans as
+Bool, and List/Struct values with real structure. Custom formatting handles
+DuckDB timestamps (Date64 ms), dates, times, decimals, huge integers and nested
+values. INT64 is never converted through Number.
+
+### AD-013 — Toolchain versions
 
 Pinned dependencies and committed `package-lock.json`. TypeScript 6.0 is used
 because the current stable TypeScript 7 is outside `typescript-eslint`'s
 supported range (`<6.1.0`); this is revisited when the linter supports it.
 DuckDB-Wasm is pinned to stable 1.32.0 rather than a `-dev` release.
+Dependencies are exact and the lockfile is committed.
 
 ## External verification status
 
@@ -166,7 +202,13 @@ Verified from upstream documentation and/or live unauthenticated probes:
 - Drive `files.get?alt=media` supports `Range` partial downloads.
 - Live CORS preflight to the Drive media endpoint from
   `https://parquetcat.frandustry.com` returned 200 and allowed
-  `authorization,range`; the unauthenticated GET response carried CORS headers.
+  `authorization,range,x-goog-drive-resource-keys`; the unauthenticated GET
+  response carried CORS headers.
+- Local browser tests (Chromium 159) verify footer reads, preview, SQL, exports,
+  cancellation, mocked GIS/Drive ranges, resource keys, reauthorization and
+  production CSP.
+- The pinned signed Parquet/JSON extensions load from the app's own static
+  repository; the ~34 MiB DuckDB Wasm is split below Cloudflare's 25 MiB limit.
 - hyparquet supports async random access, footer-only metadata reads, row/column
   selection, optional offset indexes and INT64 `BigInt` values.
 - DuckDB-Wasm 1.32.0 exists as a stable release and can register local file
@@ -194,13 +236,13 @@ The UI and documentation must not claim these are verified.
 | Drive file changes during reads | Mixed-version preview | Record Drive version/md5/ETag; reject mismatched ETag/total; prompt reload |
 | Malicious Parquet metadata/codec | Memory exhaustion | Footer and structural caps, read budgets, selected-chunk uncompressed-size checks, documented residual risk |
 | CSP vs Wasm/GIS | App broken in production | Production-preview E2E test, console/CSP checks, documented origins |
-| DuckDB bundle size (~34 MiB wasm) | Slow first SQL load | Lazy-load only when SQL is opened; show load state; at least one bundle only |
+| DuckDB bundle size (~34 MiB wasm) | Slow first SQL load; Cloudflare 25 MiB limit | Lazy-load only when SQL is opened; split into <25 MiB same-origin parts with a manifest; pinned extensions |
 
 ## Testing strategy
 
 - **Unit**: cache/range merging/cancellation/backoff decisions, URL/state
   validation, auth token lifetime, query wrapping/read-only validation, value
-  formatting, metadata summaries.
+  formatting, metadata summaries, large footers.
 - **Integration**: real HTTP server fixture exercising 206, unexpected 200,
   bad `Content-Range`, short bodies, 401/403/404/416/429/5xx, timeouts,
   gzip/brute tests; hyparquet fixtures including nested types, decimals,
@@ -208,8 +250,11 @@ The UI and documentation must not claim these are verified.
 - **E2E**: Playwright against the production build: local file open, metadata,
   preview, schema, diagnostics, SQL query, truncation, CSV/JSON/Parquet export,
   malformed `/open` state, CSP console check, keyboard/mobile smoke.
-- **Not automated**: live Google OAuth and Drive UI launch. Documented manual
-  verification steps in `docs/google-drive-setup.md`.
+- **Not automated**: live Google OAuth, Drive UI launch and live Drive range
+  headers. Documented manual verification steps are in
+  `docs/google-drive-setup.md`. The mocked Playwright suite verifies the browser
+  integration, headers, resource keys and reauthorization path without claiming
+  live verification.
 
 ## Non-goals for the first release
 
@@ -220,3 +265,30 @@ The UI and documentation must not claim these are verified.
 - Multi-file joins in one SQL snapshot (multiple file IDs are modelled at the
   Drive-session level; the first release queries one active file).
 - Claims of compliance certification or external audit.
+
+## Verification log
+
+Run on 2026-12-08 in the development environment (macOS, Node 24.18.0):
+
+| Command | Result |
+|---|---|
+| `npm ci` | Installed from the committed lockfile |
+| `npm run typecheck` | Passed (app, tests, Node configs) |
+| `npm run lint` | Passed |
+| `npm test` | 73 tests passed across 8 files |
+| `npm run build` | Passed; all static assets under Cloudflare Pages' 25 MiB per-file limit |
+| `npm run e2e` | 11 Playwright tests passed against the production build (Chromium 159) |
+| `npm audit --omit=dev` | 0 production dependency vulnerabilities reported at that time |
+| `find dist -type f -size +25M` | No output |
+
+E2E coverage includes local open/metadata/preview/schema/diagnostics, malformed
+files, SQL query/CSV export/cancel/external-URL rejection, WCAG A/AA scans,
+theme, keyboard tabs and mobile layout, mocked Google Drive range headers including resource
+keys and token non-persistence, multiple Drive file IDs, explicit SQL snapshot,
+401 reauthorization with state preservation, and malformed Drive state.
+
+The mocked Drive tests do **not** prove live Google OAuth, Drive UI launch,
+successful authenticated 206 responses, CORS-exposed `Content-Range`, resource
+keys against a real link-shared file, Cloudflare Pages deployment, or large-file
+performance. Those remain manual verification items in
+`docs/google-drive-setup.md`, `docs/deployment.md` and `docs/feasibility.md`.
