@@ -10,7 +10,7 @@ application backend, no telemetry and no analytics.
 - Website: https://parquetcat.frandustry.com
 - Publisher: FRANDUSTRY LIMITED (England and Wales, company 16337907)
 - Licence: AGPL-3.0-or-later
-- Source: https://github.com/frandustry/parquetcat
+- Source: https://github.com/dotfrankruan/parquetcat
 
 > Your data belongs to you, not us.
 

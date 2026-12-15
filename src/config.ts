@@ -21,7 +21,7 @@ export const config = {
   companyJurisdiction: 'England and Wales',
   siteUrl: (import.meta.env.VITE_SITE_URL || 'https://parquetcat.frandustry.com').replace(/\/$/, ''),
   repositoryUrl: (
-    import.meta.env.VITE_REPOSITORY_URL || 'https://github.com/frandustry/parquetcat'
+    import.meta.env.VITE_REPOSITORY_URL || 'https://github.com/dotfrankruan/parquetcat'
   ).replace(/\/$/, ''),
   googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim(),
 
