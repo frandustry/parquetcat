@@ -151,7 +151,7 @@ thread only orchestrates.
 
 ## Static asset split
 
-Cloudflare Pages limits each file to 25 MiB; the DuckDB EH Wasm module is ~34 MiB.
+Cloudflare limits each static asset file to 25 MiB; the DuckDB EH Wasm module is ~34 MiB.
 At build time a Vite plugin:
 
 1. reads the pinned module,
@@ -166,7 +166,7 @@ self-hosters.
 
 ## UI and state
 
-- The custom router uses the History API; `_redirects` provides SPA fallback.
+- The custom router uses the History API; `wrangler.jsonc` sets Cloudflare Workers Static Assets `not_found_handling: "single-page-application"` for SPA fallback. Do not add a Workers `_redirects` SPA rule.
 - Dataset sessions are created on file selection/open and closed on unmount,
   close, or file switch.
 - Tabs are mounted after first visit so preview/SQL state survives tab changes.

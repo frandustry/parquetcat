@@ -10,3 +10,5 @@ test-results/
 *.log
 *.tsbuildinfo
 .vite/
+.wrangler/
+.dev.vars

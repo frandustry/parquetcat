@@ -102,7 +102,7 @@ async function buildWasmManifest(): Promise<{ manifest: WasmManifest; chunks: Bu
 }
 
 /**
- * Cloudflare Pages caps individual assets at 25 MiB, while DuckDB-Wasm's EH
+ * Cloudflare caps individual static assets at 25 MiB, while DuckDB-Wasm's EH
  * module is ~34 MiB. Split it into same-origin parts and assemble them into a
  * Blob URL in the browser. This keeps deployment static and self-hosted.
  */
@@ -163,7 +163,7 @@ function duckdbWasmParts(): Plugin {
 /**
  * The production CSP is injected at build time so that Vite's development
  * server (which needs websockets and inline refresh code) keeps working.
- * Cloudflare Pages serves the same policy from public/_headers.
+ * Cloudflare Workers Static Assets serves the same policy from public/_headers.
  */
 function productionCsp(): Plugin {
   return {

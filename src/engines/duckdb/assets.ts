@@ -68,7 +68,7 @@ function validateManifest(value: unknown): WasmManifest {
 
 /**
  * Fetch the versioned, same-origin DuckDB Wasm parts and assemble them into a
- * Blob URL. Splitting avoids Cloudflare Pages' 25 MiB per-asset ceiling without
+ * Blob URL. Splitting avoids Cloudflare's 25 MiB per-asset static upload ceiling without
  * introducing a CDN or backend. The URL is revoked after instantiation.
  */
 export async function loadDuckDbWasm(signal?: AbortSignal): Promise<LoadedDuckDbWasm> {

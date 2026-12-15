@@ -98,7 +98,7 @@ npm run licenses    # regenerate THIRD_PARTY_NOTICES.md
 - `src/components/` and `src/pages/` use plain CSS and a small history router.
 
 The production build splits the ~34 MiB DuckDB Wasm module into 16 MiB parts
-(with a manifest) because Cloudflare Pages limits individual assets to 25 MiB.
+(with a manifest) because Cloudflare limits individual static assets to 25 MiB.
 The browser assembles the same-origin parts into a Blob URL only when SQL is
 opened. Nothing is fetched from a third-party CDN.
 
@@ -120,11 +120,13 @@ steps and manual verification checks are in
 
 ## Deployment
 
-Cloudflare Pages is the reference host. Build command `npm run build`, output
-directory `dist`. The generated `dist/_headers` and `dist/_redirects` set a
-restrictive CSP, security headers, SPA fallback, and cache policy. The build
-verifies the vendored extension SHA-256 values. See
-[docs/deployment.md](docs/deployment.md), including self-hosting notes and the
+Cloudflare Workers Static Assets is the reference host. The repo includes
+`wrangler.jsonc` (assets directory `dist`, SPA fallback via
+`not_found_handling`). Workers Builds uses build command `npm run build` and
+deploy command `npx wrangler deploy`; `npm run deploy` works locally. The
+generated `dist/_headers` sets a restrictive CSP, security headers, and cache
+policy. Do not add a `_redirects` SPA rule for Workers; see
+[docs/deployment.md](docs/deployment.md) for details, self-hosting notes and the
 Cloudflare asset-size constraint.
 
 Do not deploy publicly or submit to Google Workspace Marketplace without the

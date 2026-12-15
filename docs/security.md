@@ -181,7 +181,7 @@ are defence-in-depth.
 - Drive SQL is a full, capped snapshot, not a range query.
 - Browser CORS controls which response headers are visible; see above.
 - Hosting logs are the host's responsibility; disclose them in the deployment's
-  privacy notice. Cloudflare Pages is the reference host.
+  privacy notice. Cloudflare Workers Static Assets is the reference host.
 - The application does not defend against a compromised browser, operating
   system, DNS/TLS path, or malicious browser extension.
 - No independent security audit or certification has been performed.

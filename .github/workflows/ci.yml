@@ -44,10 +44,13 @@ jobs:
         run: |
           oversized=$(find dist -type f -size +25M -print)
           if [ -n "$oversized" ]; then
-            echo "Assets over Cloudflare Pages' 25 MiB limit:"
+            echo "Assets over Cloudflare's 25 MiB static asset limit:"
             echo "$oversized"
             exit 1
           fi
+
+      - name: Validate Wrangler static assets configuration
+        run: npx wrangler deploy --dry-run
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

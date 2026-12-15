@@ -210,9 +210,9 @@ cancellation, CSV/JSON/Parquet export, persisted query history UI, and mocked
 Drive SQL snapshot. **Not verified live:** DuckDB-Wasm remote range/auth against
 Drive. That path is deliberately not used by the product.
 
-## 6. Cloudflare Pages asset limit and static deployment
+## 6. Cloudflare static asset limit and deployment
 
-Cloudflare Pages documents a 25 MiB limit per static asset (verified 2026-12-08).
+Cloudflare documents a 25 MiB limit per static asset for Workers static assets and Pages (verified 2026-12-08; the project deploys as Workers Static Assets via `wrangler.jsonc`).
 The DuckDB EH Wasm module is 34,242,586 bytes, so shipping it directly to Pages
 is not possible.
 
@@ -236,12 +236,12 @@ backend. `find dist -type f -size +25M` is empty in CI.
 - Vite produces static assets. DuckDB's `.wasm` and worker files are emitted by
   Vite from the npm package, not fetched from a CDN.
 - The production CSP is injected at build time and repeated in
-  `public/_headers` for Cloudflare Pages. `script-src` allows self and the GIS
+  `public/_headers` for Cloudflare Workers Static Assets. `script-src` allows self and the GIS
   client; `connect-src` allows self, Google Identity endpoints and Google APIs;
   `worker-src` is self; no third-party analytics.
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups` is used for GIS. The
   threaded DuckDB bundle is not used, so COEP/SharedArrayBuffer are not needed.
-- Cloudflare Pages connection metadata is processed by the hosting provider;
+- Cloudflare connection metadata is processed by the hosting provider;
   this is disclosed in the privacy policy. It is not used for analytics by the
   application.
 
@@ -249,7 +249,7 @@ backend. `find dist -type f -size +25M` is empty in CI.
 violations) with mocked Google APIs; automated WCAG A/AA scans for home, overview,
 data and dark-mode data views; mocked Drive range/reauth flows.
 
-**Not verified live:** Cloudflare Pages deployment, host-level `_headers`,
+**Not verified live:** Cloudflare Workers deployment, host-level `_headers`,
 geo-distributed asset delivery, real Google sign-in popups, and cross-browser
 CSP/GIS behaviour. These are covered by the manual deployment checklist.
 
@@ -268,12 +268,12 @@ The following require real credentials/accounts or a deployment:
 5. Test a shared file that supplies a resource key.
 6. Test with a read-only user and a revoked/denied file; confirm controlled
    errors.
-7. Verify Cloudflare Pages headers and static asset paths in a deployed preview.
+7. Verify Cloudflare Workers deployment headers and static asset paths in a deployed preview.
 8. Test large files (> available memory) for metadata/preview only, and verify
    with browser network tools that only ranges are fetched.
 9. Run the manual accessibility and cross-browser checklist in
    `docs/deployment.md`.
-10. Verify the Cloudflare Pages preview serves all Wasm parts below 25 MiB,
+10. Verify the Cloudflare Workers preview serves all Wasm parts below 25 MiB,
     the extension repository, SPA fallback, and the CSP headers.
 11. Re-run the production-build E2E suite against the deployed preview with a
     real OAuth test account.

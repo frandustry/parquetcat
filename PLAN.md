@@ -18,8 +18,9 @@ Drive, and are never uploaded to FRANDUSTRY LIMITED. Access tokens live in
 JavaScript memory only.
 
 The app must still work if deployed anywhere that can serve static files. The
-reference deployment is Cloudflare Pages, using `public/_headers` and
-`public/_redirects`.
+reference deployment is Cloudflare Workers Static Assets, using
+`wrangler.jsonc`, `public/_headers` and SPA fallback via Workers
+`not_found_handling`.
 
 ## Milestones
 
@@ -42,7 +43,8 @@ documented.
 ### AD-001 — Static SPA, history routing, host fallback
 
 Use a small hand-written history router rather than a routing dependency.
-Cloudflare Pages serves `index.html` for unknown paths through `_redirects`.
+Cloudflare Workers Static Assets serves `index.html` for unknown paths through
+`not_found_handling: "single-page-application"` in `wrangler.jsonc`.
 Pages: `/`, `/open`, `/privacy`, `/terms`, `/support`, `/about`, `/licenses`.
 
 ### AD-002 — Storage stays framework-free
@@ -155,9 +157,9 @@ self-hosted. The only required third-party runtime origin is Google Identity
 Services (`accounts.google.com/gsi/`), which Google does not support
 self-hosting. No analytics scripts.
 
-### AD-010 — Cloudflare Pages 25 MiB asset limit
+### AD-010 — Cloudflare 25 MiB static asset limit
 
-Cloudflare Pages limits each static asset to 25 MiB. The DuckDB EH Wasm module is
+Cloudflare limits each static asset to 25 MiB. The DuckDB EH Wasm module is
 about 34 MiB. A build plugin splits it into three versioned same-origin parts
 (16 MiB, 16 MiB, ~0.7 MiB) with a JSON manifest; the browser validates sizes and
 assembles the parts into a Blob URL only when SQL is opened. The URL is revoked
@@ -276,7 +278,7 @@ Run on 2026-12-08 in the development environment (macOS, Node 24.18.0):
 | `npm run typecheck` | Passed (app, tests, Node configs) |
 | `npm run lint` | Passed |
 | `npm test` | 73 tests passed across 8 files |
-| `npm run build` | Passed; all static assets under Cloudflare Pages' 25 MiB per-file limit |
+| `npm run build` | Passed; all static assets under Cloudflare's 25 MiB per-file limit |
 | `npm run e2e` | 11 Playwright tests passed against the production build (Chromium 159) |
 | `npm audit --omit=dev` | 0 production dependency vulnerabilities reported at that time |
 | `find dist -type f -size +25M` | No output |
@@ -289,6 +291,6 @@ keys and token non-persistence, multiple Drive file IDs, explicit SQL snapshot,
 
 The mocked Drive tests do **not** prove live Google OAuth, Drive UI launch,
 successful authenticated 206 responses, CORS-exposed `Content-Range`, resource
-keys against a real link-shared file, Cloudflare Pages deployment, or large-file
+keys against a real link-shared file, Cloudflare Workers deployment, or large-file
 performance. Those remain manual verification items in
 `docs/google-drive-setup.md`, `docs/deployment.md` and `docs/feasibility.md`.
