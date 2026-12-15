@@ -199,7 +199,7 @@ export function TermsPage() {
       <h2>The software</h2>
       <p>
         ParquetCat is free and open-source software licensed under the GNU Affero General Public
-        License, version 3 or later (AGPL-3.0-or-later). Your rights to copy, modify and distribute
+        License, version 3 (AGPL-3.0). Your rights to copy, modify and distribute
         the source code are governed by that licence. The source repository and licence text are
         available on the <Link href="/licenses">Licences page</Link>.
       </p>
@@ -329,7 +329,7 @@ export function AboutPage() {
         Company number {config.companyNumber}
       </p>
       <p>
-        The software is licensed AGPL-3.0-or-later. Source and issue tracker:{' '}
+        The software is licensed AGPL-3.0. Source and issue tracker:{' '}
         <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer">
           {config.repositoryUrl} <ExternalIcon width={14} height={14} />
         </a>
@@ -446,7 +446,7 @@ export function LicensesPage() {
       <h2>ParquetCat</h2>
       <p>
         Copyright © 2026 {config.companyName}. Licensed under the GNU Affero General Public License,
-        version 3 or later. The complete licence is in the repository’s <code>LICENSE</code> file.
+        version 3 (AGPL-3.0). The complete licence is in the repository’s <code>LICENSE</code> file.
         Source code is available at{' '}
         <a href={config.repositoryUrl} target="_blank" rel="noopener noreferrer">
           {config.repositoryUrl}

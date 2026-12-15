@@ -50,7 +50,7 @@ export function SiteFooter() {
             {config.companyNumber}.
           </p>
           <p>
-            ParquetCat is free software under the AGPL-3.0-or-later. It is not affiliated with or
+            ParquetCat is free software under the AGPL-3.0. It is not affiliated with or
             endorsed by Google.
           </p>
         </div>

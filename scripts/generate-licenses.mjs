@@ -65,7 +65,7 @@ const sorted = [...packages.values()]
 const lines = [
   '# Third-party notices',
   '',
-  'ParquetCat is licensed AGPL-3.0-or-later. This inventory is generated from the',
+  'ParquetCat is licensed AGPL-3.0. This inventory is generated from the',
   'installed production dependency tree. It is informational, not legal advice.',
   '',
   'Additional runtime components:',

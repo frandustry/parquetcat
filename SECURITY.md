@@ -3,7 +3,7 @@
 ParquetCat is a local-first browser application. Please report vulnerabilities
 privately through GitHub Security Advisories:
 
-https://github.com/dotfrankruan/parquetcat/security/advisories/new
+https://github.com/frandustry/parquetcat/security/advisories/new
 
 Do not open a public issue for a security vulnerability. Do not include real
 datasets, Google OAuth access tokens, Drive file IDs, or personal data in a

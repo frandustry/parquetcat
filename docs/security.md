@@ -189,6 +189,6 @@ are defence-in-depth.
 ## Reporting
 
 Open a private GitHub Security Advisory at
-`https://github.com/dotfrankruan/parquetcat/security/advisories/new`. Do not include
+`https://github.com/frandustry/parquetcat/security/advisories/new`. Do not include
 real datasets, access tokens or Drive file IDs. Provide a minimal reproduction
 with synthetic data. Coordinated disclosure is preferred.

@@ -9,8 +9,8 @@ application backend, no telemetry and no analytics.
 
 - Website: https://parquetcat.frandustry.com
 - Publisher: FRANDUSTRY LIMITED (England and Wales, company 16337907)
-- Licence: AGPL-3.0-or-later
-- Source: https://github.com/dotfrankruan/parquetcat
+- Licence: AGPL-3.0
+- Source: https://github.com/frandustry/parquetcat
 
 > Your data belongs to you, not us.
 
@@ -169,7 +169,7 @@ and [docs/security.md](docs/security.md).
 
 ## Licence and notices
 
-ParquetCat is licensed under AGPL-3.0-or-later. See [LICENSE](LICENSE) and
+ParquetCat is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only). See [LICENSE](LICENSE) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Google Identity Services is
 loaded from Google's required origin; all other runtime dependencies and
 WebAssembly assets are served from the app's own static origin.
