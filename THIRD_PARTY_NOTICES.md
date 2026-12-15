@@ -10,6 +10,9 @@ Additional runtime components:
 - **DuckDB Wasm extensions (parquet, json)** — signed DuckDB extension binaries,
   mirrored from `https://extensions.duckdb.org/v1.4.3/wasm_eh/` and pinned by SHA-256.
 - **DuckDB-Wasm Web Worker and Wasm module** — MIT, part of `@duckdb/duckdb-wasm`.
+- **Cloudflare Zaraz and Google Analytics 4** — hosted services configured in
+  Cloudflare and governed by Cloudflare’s and Google’s terms; loaded only after
+  visitor consent. Not redistributed by ParquetCat.
 
 | Package | Version | Licence | Repository |
 |---|---|---|---|

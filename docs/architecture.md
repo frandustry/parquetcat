@@ -1,8 +1,11 @@
 # Architecture
 
 ParquetCat is a static single-page application. There is no application backend,
-no server-side database, no server-side computation and no telemetry. All
-dataset processing happens inside the browser tab.
+no server-side database, no server-side computation and no application-level
+telemetry. All dataset processing happens inside the browser tab. Consent-gated
+page analytics is handled outside the app bundle at Cloudflare's edge by
+Cloudflare Zaraz, which forwards page views to Google Analytics 4 with URL query
+parameters removed.
 
 ## High-level flow
 
@@ -175,6 +178,9 @@ self-hosters.
   No external font or icon CDN is used.
 - Cell rendering is text-only and bounded. Native `<dialog>` is used for value
   inspection.
+- Analytics is not implemented in app code. Cloudflare Zaraz's consent interface
+  and Google Analytics 4 tool are configured in the Cloudflare dashboard. No
+  dataset values, Drive IDs, file names, SQL or tokens are sent to analytics.
 
 ## Failure model
 

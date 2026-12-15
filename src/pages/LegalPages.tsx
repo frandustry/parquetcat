@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome.js'
 import { config } from '../config.js'
 import { ExternalIcon } from '../components/Icons.js'
 
-const EFFECTIVE_DATE = '8 December 2026'
+const EFFECTIVE_DATE = '15 December 2026'
 
 function LegalPage({
   title,
@@ -54,8 +54,11 @@ export function PrivacyPage() {
         <li>We do not operate an application backend and do not receive dataset contents.</li>
         <li>Google Drive requests are made by your browser directly to Google.</li>
         <li>OAuth access tokens are held in memory only and are never persisted.</li>
-        <li>We use no analytics, tracking scripts, advertising or telemetry.</li>
-        <li>We do not sell user data.</li>
+        <li>
+          With your consent, we use Google Analytics 4 through Cloudflare Zaraz to understand
+          aggregate site usage. If you decline, Google Analytics is not loaded.
+        </li>
+        <li>We use no advertising or cross-site tracking pixels and we do not sell user data.</li>
       </ul>
 
       <h2>Information processed in your browser</h2>
@@ -109,8 +112,16 @@ export function PrivacyPage() {
         </li>
       </ul>
       <p>
-        You can clear query history in the SQL panel and clear site data through your browser.
-        ParquetCat does not set its own cookies.
+        ParquetCat does not write access tokens or dataset contents to localStorage,
+        sessionStorage, IndexedDB or cookies. Cloudflare Zaraz stores your analytics consent
+        choice in a first-party cookie (by default named <code>cf_consent</code>). If you accept
+        analytics, Cloudflare Zaraz and Google Analytics may also store or access information on
+        your device as described in their privacy policies.
+      </p>
+      <p>
+        You can clear query history in the SQL panel and clear site data through your browser. To
+        withdraw analytics consent, clear the consent cookie (by default <code>cf_consent</code>)
+        for this site and reload the page; the consent dialog will appear again.
       </p>
 
       <h2>Hosting and connection metadata</h2>
@@ -118,8 +129,9 @@ export function PrivacyPage() {
         ParquetCat is a static website. The hosting infrastructure used to serve its HTML,
         JavaScript and WebAssembly files may process ordinary connection metadata such as IP
         address, user agent, requested URL and timestamp for security, operations and abuse
-        prevention. We use no application-level analytics and do not receive dataset contents or
-        OAuth tokens through the host. Self-hosted deployments are governed by their operator’s
+        prevention. We receive no dataset contents or OAuth tokens through the host. Analytics is
+        limited to consent-gated page views processed through Cloudflare Zaraz and Google
+        Analytics as described below. Self-hosted deployments are governed by their operator’s
         policies.
       </p>
       <p>
@@ -128,16 +140,57 @@ export function PrivacyPage() {
         optional resource key and a Drive user ID. That request URL may therefore appear in the
         static host’s logs and in your browser history. It contains no OAuth token and no dataset
         contents. Referrer headers are suppressed with <code>no-referrer</code> so the URL is not
-        sent to unrelated sites. If this metadata must not reach a third-party host, self-host
-        ParquetCat.
+        sent to unrelated sites. Cloudflare Zaraz is configured to remove URL query parameters
+        from analytics page locations, and the application does not send Drive file IDs, resource
+        keys, file names, SQL, query results or dataset contents to Google Analytics. If this
+        metadata must not reach a third-party host, self-host ParquetCat.
+      </p>
+
+      <h2>Analytics and cookies</h2>
+      <p>
+        With your consent, ParquetCat uses Google Analytics 4 through Cloudflare Zaraz, a tag
+        management service running on Cloudflare’s edge network. Cloudflare Zaraz loads a
+        first-party consent interface and, only after you accept analytics, forwards page-view
+        events to Google Analytics. Cloudflare Zaraz is configured to remove URL query parameters
+        before events are sent to Google Analytics.
+      </p>
+      <p>
+        Analytics events are limited to page views on this website. They can include the page
+        path, device and browser information, and network information such as IP address
+        (processed by Cloudflare at the edge and forwarded to Google Analytics). They do not
+        include dataset contents, file names, Google Drive file IDs, resource keys, SQL queries,
+        query results, diagnostics or OAuth access tokens.
+      </p>
+      <p>
+        Where required by applicable law, analytics is based on your consent. You can withdraw
+        consent at any time by clearing the consent cookie (by default <code>cf_consent</code>)
+        and reloading the site. Withdrawal does not affect processing that occurred before
+        withdrawal. For more information, see the{' '}
+        <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">
+          Cloudflare Privacy Policy
+        </a>
+        , the{' '}
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+          Google Privacy Policy
+        </a>{' '}
+        and{' '}
+        <a
+          href="https://policies.google.com/technologies/partner-sites"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          How Google uses information from sites or apps that use our services
+        </a>
+        .
       </p>
 
       <h2>Third-party services</h2>
       <p>
         Google Identity Services is loaded from <code>accounts.google.com</code> when you choose to
         connect Drive. Google may process authentication data under its own privacy policy. Google
-        may use cookies or similar storage for sign-in. No advertising or analytics SDKs are
-        included.
+        may use cookies or similar storage for sign-in. Cloudflare Zaraz and Google Analytics 4
+        are used for consent-gated page analytics as described above. No advertising or tracking
+        pixels are included.
       </p>
       <p>
         All other application dependencies, styles, fonts and WebAssembly assets are served from
@@ -148,8 +201,10 @@ export function PrivacyPage() {
       <p>
         Dataset contents and metadata are retained only in your tab’s memory until the tab is
         closed, the file is closed or the page is reloaded. We do not hold a server-side copy to
-        delete. You may clear local preferences through your browser. Access tokens expire
-        automatically and can be revoked through your Google Account.
+        delete. You may clear local preferences and consent cookies through your browser. Google
+        Analytics event data is retained in our Google Analytics property according to its
+        retention settings. Access tokens expire automatically and can be revoked through your
+        Google Account.
       </p>
 
       <h2>Your rights</h2>
@@ -157,7 +212,8 @@ export function PrivacyPage() {
         Because we do not receive your dataset or tokens, we generally cannot access, export or
         delete data that never reached us. If you have a privacy question about the website or
         hosting, use the <Link href="/support">Support page</Link>. Do not include dataset contents
-        or credentials in a support request.
+        or credentials in a support request. You can withdraw analytics consent as described
+        above.
       </p>
 
       <h2>Children</h2>
@@ -286,7 +342,8 @@ export function AboutPage() {
         Most browser-based data tools either ask you to upload a file or hide what happens to it.
         ParquetCat takes the opposite approach. The browser reads the Parquet footer, fetches only
         the byte ranges it needs, and runs SQL locally. There is no application backend that could
-        receive your dataset, and no telemetry that could describe it.
+        receive your dataset. Consent-gated page analytics runs through Cloudflare Zaraz and
+        Google Analytics and never receives dataset contents, file names, SQL or tokens.
       </p>
 
       <h2>How it works</h2>
@@ -307,14 +364,18 @@ export function AboutPage() {
         </li>
         <li>
           A restrictive Content Security Policy allows the Google Identity Services script needed
-          for Drive and the WebAssembly runtime, but no analytics or third-party CDNs.
+          for Drive and the WebAssembly runtime. Consent-gated analytics is injected by Cloudflare
+          Zaraz through its same-origin loader; no third-party CDN is loaded by the app.
         </li>
       </ul>
 
       <h2>What we deliberately do not do</h2>
       <ul>
         <li>No uploads, no server-side database, no server-side computation.</li>
-        <li>No tracking, analytics, advertising or data sale.</li>
+        <li>
+          No advertising, cross-site tracking pixels or data sale. Analytics is limited to
+          consent-gated page views through Cloudflare Zaraz and Google Analytics.
+        </li>
         <li>No modification of Drive files. The integration is read-only.</li>
         <li>No silent whole-file download for range-based features.</li>
         <li>No claim of certifications or audits we have not obtained.</li>
@@ -492,6 +553,13 @@ export function LicensesPage() {
         to connect Drive.
       </p>
 
+      <h2>Hosting and analytics services</h2>
+      <p>
+        The hosted deployment uses Cloudflare Workers Static Assets, Cloudflare Zaraz and Google
+        Analytics 4 subject to Cloudflare’s and Google’s respective terms. These services are not
+        redistributed by ParquetCat, and analytics is enabled only after visitor consent.
+      </p>
+
       <h2>Trademarks</h2>
       <p>
         Apache, Apache Parquet, Google Drive and DuckDB are trademarks of their respective owners.
@@ -515,7 +583,11 @@ export function SecurityPage() {
         <li>OAuth access tokens live in memory only and are never logged or persisted.</li>
         <li>Google Drive integration is read-only and scoped to <code>drive.file</code>.</li>
         <li>Dataset bytes are read directly by the browser; none are sent to the app host.</li>
-        <li>No analytics, tracking or advertising code is included.</li>
+        <li>
+          No advertising or third-party analytics scripts are loaded by the app itself.
+          Consent-gated page analytics is processed at Cloudflare’s edge by Cloudflare Zaraz and
+          Google Analytics, with URL query parameters removed.
+        </li>
       </ul>
 
       <h2>Controls</h2>
@@ -541,6 +613,11 @@ export function SecurityPage() {
           parsing; SQL results bounded and read-only.
         </li>
         <li>Cell contents are rendered as text, never as HTML.</li>
+        <li>
+          Analytics is loaded only after consent through Cloudflare Zaraz Consent Management;
+          Drive file IDs, resource keys, file names, SQL, results and OAuth tokens are never sent
+          to Google Analytics.
+        </li>
       </ul>
 
       <h2>Residual risks and limitations</h2>

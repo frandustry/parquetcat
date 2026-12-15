@@ -5,7 +5,9 @@
 ParquetCat is a local-first Apache Parquet viewer and SQL workspace for Google
 Drive. It reads the Parquet footer first, fetches only the byte ranges needed for
 a preview, and runs SQL inside the browser with DuckDB-Wasm. There is no
-application backend, no telemetry and no analytics.
+application backend. With visitor consent, aggregate page analytics is provided
+through Cloudflare Zaraz and Google Analytics 4; dataset bytes, file names, Drive
+IDs, SQL and tokens are never sent to analytics.
 
 - Website: https://parquetcat.frandustry.com
 - Publisher: FRANDUSTRY LIMITED (England and Wales, company 16337907)
@@ -125,7 +127,9 @@ Cloudflare Workers Static Assets is the reference host. The repo includes
 `not_found_handling`). Workers Builds uses build command `npm run build` and
 deploy command `npx wrangler deploy`; `npm run deploy` works locally. The
 generated `dist/_headers` sets a restrictive CSP, security headers, and cache
-policy. Do not add a `_redirects` SPA rule for Workers; see
+policy. Consent-gated Google Analytics 4 is configured separately in Cloudflare
+Zaraz (consent management, SPA page views, and query-parameter removal) and is
+not part of the app bundle. Do not add a `_redirects` SPA rule for Workers; see
 [docs/deployment.md](docs/deployment.md) for details, self-hosting notes and the
 Cloudflare asset-size constraint.
 
@@ -162,8 +166,11 @@ npm run e2e
 There is no application backend. Dataset bytes and OAuth tokens are never sent
 to FRANDUSTRY LIMITED. Google API requests go directly from the browser to
 Google. Tokens are held only in memory and never written to cookies, localStorage,
-sessionStorage, IndexedDB or URLs. Theme preference and SQL text history are the
-only locally persisted values; query results and dataset contents are not saved.
+sessionStorage, IndexedDB or URLs. Theme preference and SQL text history are
+stored in localStorage; Cloudflare Zaraz stores the analytics consent choice in a
+first-party cookie. Google Analytics 4 is loaded through Cloudflare Zaraz only
+after consent, with URL query parameters removed. Query results and dataset
+contents are not saved.
 
 The project has not obtained an external security audit or compliance
 certification. See [privacy](src/pages/LegalPages.tsx), [SECURITY.md](SECURITY.md)

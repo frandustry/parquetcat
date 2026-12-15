@@ -93,8 +93,12 @@ configuration into the build.
   `npm run deploy` also runs the build locally before deploying)
 - Output: `dist` is declared in `wrangler.jsonc` under `assets.directory`.
 - Node version: 22.12+ (set `NODE_VERSION=24` in Workers Builds variables).
-- Environment variables: set the public values above for both Production and
-  Preview; `VITE_GOOGLE_CLIENT_ID` is needed for Drive.
+- Environment variables are **build-time** variables: in the Cloudflare
+  dashboard open the Worker → **Settings → Builds → Build variables and secrets**
+  (not **Settings → Variables and secrets**, which is for runtime variables and
+  is unavailable for static-assets-only Workers). Add the public values above for
+  both Production and Preview; `VITE_GOOGLE_CLIENT_ID` is needed for Drive. Vite
+  inlines them during `npm run build`, so redeploy after changing them.
 - SPA fallback for `/open` and legal routes is configured by
   `assets.not_found_handling: "single-page-application"` and the HTML `/` route.
   **Do not add a `/* /index.html 200` rule to `_redirects`**: Workers Static
@@ -103,7 +107,8 @@ configuration into the build.
 - `observability.enabled` is `false` in `wrangler.jsonc`; this avoids collecting
   Worker request logs, which is consistent with the privacy policy. Do not turn
   on Cloudflare Web Analytics or request logging without updating the privacy
-  disclosure.
+  disclosure. Consent-gated Google Analytics 4 via Cloudflare Zaraz is separate
+  from Worker observability; see below.
 - `workers_dev` and `preview_urls` are `false` in `wrangler.jsonc`, matching the
   dashboard configuration used for this project. Attach the custom domain
   `parquetcat.frandustry.com` under the Worker's Domains & Routes settings. If
@@ -160,6 +165,34 @@ Workers Static Assets.
     real Drive launch only with the test account.
 11. Review the privacy policy's hosting statement against the actual host.
 
+## Cloudflare Zaraz and Google Analytics
+
+Analytics is configured in the Cloudflare dashboard, outside this repository.
+The expected production setup is:
+
+- Cloudflare **Web tag management → Consent / Tag setup** (Zaraz):
+  - Consent Management enabled, consent modal shown to new visitors, Google
+    Analytics 4 tool assigned to an analytics purpose
+  - **Remove URL query parameters** enabled (essential: `/open?state=...` carries
+    Drive file IDs/resource keys)
+  - SPA page-view trigger enabled
+  - Privacy hardening enabled where possible (trim IP, clean user agent, remove
+    external referrers) and cookie domain scoped to the app hostname
+  - Google Consent Mode v2 default-denied is optional with a blocking CMP; if
+    enabled, consent updates must be wired through `google_consent_update`
+- Zaraz is enabled on the `frandustry.com` zone and the app hostname is proxied.
+- On Workers Static Assets, if Zaraz's auto-injection does not insert
+  `/cdn-cgi/zaraz/i.js`, disable auto-inject and add the same-origin loader to
+  `index.html` conditionally for production. The app's CSP already permits
+  same-origin scripts and connections; check the browser console after changing
+  this configuration.
+
+The app code does not contain GA scripts and does not call `zaraz.track` with
+dataset data. The privacy policy, About/Licences/Security pages and README
+disclose Cloudflare Zaraz and Google Analytics 4. **Self-hosters who do not
+configure Zaraz must remove or adjust those analytics disclosures in their
+deployment.**
+
 ## Self-hosting elsewhere
 
 Serve `dist/` over HTTPS with:
@@ -169,7 +202,9 @@ Serve `dist/` over HTTPS with:
 - `Content-Type: application/wasm` for the DuckDB/extension `.wasm` files (the app
   fetches them as bytes, but correct MIME types are good hygiene).
 - The security headers from `public/_headers` translated to the server config.
-- No backend routes, no rewrites of API calls, no analytics injection.
+- No backend routes and no rewrites of API calls. No app-level analytics is
+  injected by the repository; if you configure Cloudflare Zaraz/Google Analytics,
+  update the privacy policy to match.
 
 Because the Wasm is split into same-origin parts, a plain static server works; no
 Cloudflare-specific computation is required. If the host does not support a

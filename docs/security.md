@@ -23,8 +23,9 @@ the project repository, not in a public issue.
   remote data.
 - **Trusted:** the application code, bundled dependencies, pinned extension bytes,
   and user-entered SQL (executed locally by the user).
-- **Not present:** an application backend, server database, token store, or
-  analytics collector.
+- **Not present:** an application backend, server database, or token store.
+  Page analytics is delegated to Cloudflare Zaraz/Google Analytics at the
+  Cloudflare edge, after consent.
 
 ## Data flows
 
@@ -38,14 +39,20 @@ the project repository, not in a public issue.
 | Refresh token | Never exists in the browser token flow | No |
 | Theme preference | localStorage | Yes |
 | SQL text history | localStorage, up to 30 entries | Yes (user-clearable) |
-| Dataset contents/queries telemetry | Nowhere | No |
+| Analytics consent choice | Cloudflare Zaraz first-party cookie (default `cf_consent`) | Yes |
+| Consent-gated page views | Browser → Cloudflare Zaraz edge → Google Analytics 4 (query parameters removed; only after consent) | Handled per Google Analytics settings |
+| Dataset contents, file names, Drive IDs, resource keys, SQL, results or tokens to analytics | Nowhere | No |
 
 The static host may process ordinary connection metadata (IP, user agent,
 requested asset, timestamp) for operations/security. It never receives dataset
-bytes or tokens through the app. The Drive launch URL contains an encoded state
-with file IDs, optional resource keys and a user ID; that URL is requested from
-the host and may appear in host logs/history. It contains no OAuth token. If the
-user downloads an export, the browser saves it locally.
+bytes or tokens through the app. With consent, Cloudflare Zaraz also processes
+page-view events at the edge and forwards them to Google Analytics 4 with URL
+query parameters removed; the analytics configuration lives in the Cloudflare
+dashboard, not in this repository. The Drive launch URL contains an encoded
+state with file IDs, optional resource keys and a user ID; that URL is requested
+from the host and may appear in host logs/history. It contains no OAuth token.
+It is not sent to analytics because query parameters are removed before events
+are forwarded. If the user downloads an export, the browser saves it locally.
 
 ## OAuth and Google Drive controls
 
@@ -151,7 +158,10 @@ are defence-in-depth.
   - connect-src self, `blob:`, GIS endpoints, Google APIs, OAuth endpoint;
   - frame-src GIS; worker-src self; object-src none; base-uri none; form-action
     none; frame-ancestors none (header);
-  - no analytics or third-party CDN.
+  - no third-party analytics SDK is loaded by app code and no third-party CDN is
+    used. Cloudflare Zaraz injects its first-party `/cdn-cgi/zaraz/` loader at the
+    edge when enabled; Google Analytics 4 is called by Zaraz server-side after
+    consent.
 - `referrerPolicy: no-referrer` header/meta.
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Cross-Origin-Opener-Policy: same-origin-allow-popups`,
@@ -159,10 +169,29 @@ are defence-in-depth.
 - COOP remains compatible with GIS popups. The threaded DuckDB bundle and
   SharedArrayBuffer are not used, so COEP is not required.
 - All runtime assets, including Wasm parts and DuckDB extensions, are served from
-  the app origin. Only GIS is third-party runtime code, as required by Google.
+  the app origin. Google Identity Services is loaded from Google's required
+  origin. Consent-gated analytics is handled by Cloudflare Zaraz's same-origin
+  loader and Google Analytics 4 via Cloudflare's edge; no GA script is loaded
+  directly by the app.
 - DuckDB Wasm parts are assembled into a revokeable Blob URL. Extension binaries
   are SHA-256 pinned and verified at build time; they are also signed by DuckDB,
   and signature verification remains enabled.
+
+## Analytics controls
+
+- Cloudflare Zaraz Consent Management is enabled with a consent modal; the
+  Google Analytics 4 tool is assigned to a purpose and must not load before
+  consent. (This is dashboard configuration outside the repository and should be
+  re-checked in Cloudflare whenever tools are changed.)
+- **Remove URL query parameters** is enabled, preventing `/open?state=...` Drive
+  IDs/resource keys from reaching analytics page locations.
+- SPA page-view tracking is enabled for client-side route changes.
+- Analytics events are page views only. ParquetCat never calls `zaraz.track` with
+  dataset contents, file names, Drive file IDs, resource keys, SQL text, query
+  results, diagnostics or OAuth tokens.
+- Privacy policy/legal pages disclose Cloudflare Zaraz, Google Analytics 4,
+  consent cookies and how to withdraw consent. Self-hosters who do not configure
+  Zaraz must adjust the privacy policy accordingly.
 
 ## Supply chain
 
@@ -171,8 +200,9 @@ are defence-in-depth.
 - Vendored Parquet/JSON extensions are pinned by version and SHA-256; the build
   fails if the bytes or package version change without updating the pins.
 - No runtime installations from npm or extension CDNs.
-- Google Identity Services cannot be self-hosted (Google requirement); it is the
-  only third-party runtime script.
+- Google Identity Services cannot be self-hosted (Google requirement). Cloudflare
+  Zaraz and Google Analytics 4 are configured at the edge; their scripts and
+  data processing are governed by Cloudflare's and Google's terms.
 - `npm audit` may still report transitive advisories; review before deployment.
 
 ## Browser and hosting limitations

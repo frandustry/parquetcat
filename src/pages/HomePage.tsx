@@ -138,7 +138,7 @@ export function HomePage() {
               </a>
             </div>
             <p className="trust-line">
-              No uploads · No telemetry · No account required for local files
+              No dataset uploads · Consent-based analytics · No account required for local files
             </p>
           </div>
 
@@ -262,9 +262,11 @@ export function HomePage() {
             <p className="eyebrow">Privacy by architecture</p>
             <h2>Your data belongs to you, not us.</h2>
             <p>
-              There is no application backend, no telemetry and no third-party analytics. OAuth
-              tokens live only in memory. Theme preference and SQL text history are the only
-              browser-persisted values — and you can clear them.
+              There is no application backend, and dataset bytes never leave your browser. OAuth
+              tokens live only in memory. With your consent, we use Google Analytics 4 through
+              Cloudflare Zaraz for aggregate page views; if you decline, it is not loaded. Theme
+              preference, SQL text history and your analytics consent choice are the only locally
+              persisted values — and you can clear them.
             </p>
           </div>
           <div className="privacy-links">

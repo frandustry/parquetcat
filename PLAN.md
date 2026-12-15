@@ -2,7 +2,7 @@
 
 Status: release candidate (live Google Drive verification pending)
 Started: 2026-12-08
-Last updated: 2026-12-08
+Last updated: 2026-12-15
 Owner: FRANDUSTRY LIMITED
 
 This document records the implementation plan, architectural decisions, verified
@@ -12,10 +12,16 @@ upstream behaviour, risks and milestone status. It is updated as work lands.
 ## Product constraints
 
 ParquetCat is a static, client-side application. There is no application backend,
-no server-side computation, no telemetry, no analytics and no advertising. User
-dataset bytes are read directly by the browser from the local disk or Google
-Drive, and are never uploaded to FRANDUSTRY LIMITED. Access tokens live in
-JavaScript memory only.
+no server-side computation, no advertising and no application-level telemetry.
+User dataset bytes are read directly by the browser from the local disk or
+Google Drive, and are never uploaded to FRANDUSTRY LIMITED. Access tokens live
+in JavaScript memory only.
+
+**Product update (2026-12-15):** the owner enabled consent-gated Google
+Analytics 4 through Cloudflare Zaraz at the Cloudflare edge. Zaraz Consent
+Management blocks GA before opt-in, URL query parameters are removed before
+events are forwarded, and privacy/legal pages disclose the setup. No dataset
+contents, file names, Drive IDs, SQL, results or tokens are sent to analytics.
 
 The app must still work if deployed anywhere that can serve static files. The
 reference deployment is Cloudflare Workers Static Assets, using
@@ -153,9 +159,11 @@ This is a disclosed alternative, not hidden full-file download. See
 ### AD-009 — No third-party runtime CDN
 
 React, Arrow, DuckDB-Wasm, hyparquet and all fonts/styles are bundled or
-self-hosted. The only required third-party runtime origin is Google Identity
-Services (`accounts.google.com/gsi/`), which Google does not support
-self-hosting. No analytics scripts.
+self-hosted. The only third-party runtime script loaded by the app is Google
+Identity Services (`accounts.google.com/gsi/`), which Google does not support
+self-hosting. Consent-gated analytics uses Cloudflare Zaraz's same-origin loader
+configured at the edge; Google Analytics 4 is called by Zaraz, not loaded as a
+Google script by the app.
 
 ### AD-010 — Cloudflare 25 MiB static asset limit
 

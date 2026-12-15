@@ -238,12 +238,16 @@ backend. `find dist -type f -size +25M` is empty in CI.
 - The production CSP is injected at build time and repeated in
   `public/_headers` for Cloudflare Workers Static Assets. `script-src` allows self and the GIS
   client; `connect-src` allows self, Google Identity endpoints and Google APIs;
-  `worker-src` is self; no third-party analytics.
+  `worker-src` is self. The app loads no third-party analytics script; the
+  Cloudflare Zaraz loader is first-party (`/cdn-cgi/zaraz/`) and configured at
+  the edge.
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups` is used for GIS. The
   threaded DuckDB bundle is not used, so COEP/SharedArrayBuffer are not needed.
 - Cloudflare connection metadata is processed by the hosting provider;
-  this is disclosed in the privacy policy. It is not used for analytics by the
-  application.
+  this is disclosed in the privacy policy. Consent-gated Google Analytics 4 is
+  processed through Cloudflare Zaraz at the edge with URL query parameters
+  removed; this configuration lives in the Cloudflare dashboard, not in the
+  repository.
 
 **Verified locally:** the production build's meta CSP and browser console (no
 violations) with mocked Google APIs; automated WCAG A/AA scans for home, overview,
@@ -280,6 +284,22 @@ The following require real credentials/accounts or a deployment:
 
 Until these are performed, the app and documentation must state that live Drive
 integration is prepared and mock-tested, not live-verified.
+
+## 8a. Analytics addendum (2026-12-15)
+
+The original Phase 0 brief prohibited analytics. The product owner subsequently
+chose to enable Google Analytics 4 through Cloudflare Zaraz at the Cloudflare
+edge, without adding analytics code to the application bundle. Required
+safeguards: Zaraz Consent Management blocks GA until opt-in; URL query parameters
+are removed before forwarding events so `/open?state=...` identifiers do not
+reach Google Analytics; SPA page views are enabled; and the privacy policy/legal
+pages now disclose Cloudflare Zaraz, Google Analytics 4, consent cookies and
+withdrawal. Consent Mode v2 default-denied is optional with blocking consent
+management and only safe if `google_consent_update` is wired after consent.
+
+The production Zaraz configuration is external to this repository and must be
+re-verified in the Cloudflare dashboard. No dataset contents, file names, Drive
+IDs, SQL or tokens are sent to analytics.
 
 ## 9. Alternatives considered and rejected
 
