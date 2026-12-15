@@ -108,17 +108,19 @@ See [docs/architecture.md](docs/architecture.md) for details.
 
 ## Google Drive setup
 
-Configure an OAuth consent screen, a Web client, and Drive UI Integration using
-the `/open` URL. Request only:
+Configure an OAuth consent screen, a Web client, Drive UI Integration using the
+`/open` URL, and the Marketplace SDK Drive app. Request:
 
 ```
 https://www.googleapis.com/auth/drive.file
+https://www.googleapis.com/auth/drive.install
 ```
 
-Do not request `drive.readonly` or `drive.install`; ParquetCat only reads files
-that were explicitly opened with it and never creates or modifies files. Full
-steps and manual verification checks are in
-[docs/google-drive-setup.md](docs/google-drive-setup.md).
+`drive.file` lets ParquetCat read files explicitly opened with it. `drive.install`
+is a non-sensitive scope that registers ParquetCat in the user's Google Drive
+“Open with” menu; it does not grant access to any additional Drive files. Do not
+request `drive.readonly` or `drive`. Full steps, including the Open with
+registration flow, are in [docs/google-drive-setup.md](docs/google-drive-setup.md).
 
 ## Deployment
 

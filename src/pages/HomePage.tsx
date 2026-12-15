@@ -200,7 +200,11 @@ export function HomePage() {
             <ol>
               <li>In Google Drive, right-click a <code>.parquet</code> file.</li>
               <li>Choose <strong>Open with → ParquetCat</strong>.</li>
-              <li>Connect Google Drive when asked. Grant only <code>drive.file</code> access.</li>
+              <li>
+                Connect Google Drive when asked. Approve <code>drive.file</code> (read files you open
+                with ParquetCat) and <code>drive.install</code> (add ParquetCat to Drive’s Open with
+                menu).
+              </li>
               <li>Inspect the metadata, page through previews, or explicitly load SQL.</li>
             </ol>
             <div className="drive-constraints">

@@ -56,8 +56,11 @@ are forwarded. If the user downloads an export, the browser saves it locally.
 
 ## OAuth and Google Drive controls
 
-- Scope requested: `https://www.googleapis.com/auth/drive.file` only.
-- `drive.install` is not requested because ParquetCat never creates files.
+- Scopes requested: `https://www.googleapis.com/auth/drive.file` and
+  `https://www.googleapis.com/auth/drive.install`.
+- `drive.install` is non-sensitive and only registers ParquetCat in the user's
+  Google Drive “Open with” menu; it grants no file access. File access is limited
+  by `drive.file` to files opened with the app.
 - Access is read-only: only GET requests to metadata and media endpoints.
 - The access token is a private field in `GoogleAuth`; React only receives status
   (idle/connecting/connected/expired/error), never the token.
@@ -77,8 +80,8 @@ are forwarded. If the user downloads an export, the browser saves it locally.
 
 ### Account mismatch limitation
 
-With `drive.file` alone, the GIS token response does not include the Google
-profile ID. ParquetCat therefore cannot prove that the token belongs to
+The requested Drive scopes (`drive.file` and `drive.install`) do not include the
+Google profile ID. ParquetCat therefore cannot prove that the token belongs to
 `state.userId`. It stores the launch's userId in memory only to detect a changed
 launch context in the same tab, then ends the previous authorization. Google
 remains the authority for whether the token can access the file. Requesting

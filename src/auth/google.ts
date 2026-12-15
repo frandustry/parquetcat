@@ -1,4 +1,7 @@
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+export const DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install'
+export const DRIVE_SCOPES = [DRIVE_FILE_SCOPE, DRIVE_INSTALL_SCOPE] as const
+export const DRIVE_SCOPE = DRIVE_SCOPES.join(' ')
 export const GOOGLE_IDENTITY_SCRIPT = 'https://accounts.google.com/gsi/client'
 
 export type AuthStatus = 'idle' | 'connecting' | 'connected' | 'expired' | 'error'
@@ -199,7 +202,7 @@ export class GoogleAuth {
         if (!this.tokenClient) {
           this.tokenClient = gis.initTokenClient({
             client_id: this.clientId,
-            scope: DRIVE_FILE_SCOPE,
+            scope: DRIVE_SCOPE,
             callback: response => {
               if (settled || attempt !== this.attempt) return
               if (response.error || !response.access_token) {
@@ -213,11 +216,11 @@ export class GoogleAuth {
               }
               if (
                 gis.hasGrantedAllScopes &&
-                !gis.hasGrantedAllScopes(response, DRIVE_FILE_SCOPE)
+                !gis.hasGrantedAllScopes(response, ...DRIVE_SCOPES)
               ) {
                 finish(
                   new AuthError(
-                    'Google Drive file access was not granted. ParquetCat requests only drive.file.',
+                    'Google Drive access was not granted. ParquetCat requests drive.file and drive.install.',
                   ),
                 )
                 return

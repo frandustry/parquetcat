@@ -87,8 +87,11 @@ query durations. No estimated savings are shown.
 
 ### AD-005 — Google Drive access
 
-- Scope: `https://www.googleapis.com/auth/drive.file` only.
-- `drive.install` is not requested: ParquetCat never creates or modifies files.
+- Scopes: `https://www.googleapis.com/auth/drive.file` and
+  `https://www.googleapis.com/auth/drive.install` (updated 2026-12-15:
+  `drive.install` is required to register in Drive's “Open with” menu; it is
+  non-sensitive and grants no file access).
+- ParquetCat never creates or modifies files.
 - GIS token model; token in a module-scoped value, never in React state,
   storage, URLs or logs.
 - File metadata via `files.get` with an explicit field list.

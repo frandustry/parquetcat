@@ -124,9 +124,10 @@ export function OpenPage() {
             <h1>Connect Google Drive to read this file</h1>
             <p className="muted">
               Google Drive sent {parsed.state.ids.length} file
-              {parsed.state.ids.length === 1 ? '' : 's'} to ParquetCat. ParquetCat requests only the{' '}
-              <code>drive.file</code> scope, which lets it read files opened with this app. It
-              never requests full Drive access and never modifies files.
+              {parsed.state.ids.length === 1 ? '' : 's'} to ParquetCat. ParquetCat requests the{' '}
+              <code>drive.file</code> scope to read files opened with this app and{' '}
+              <code>drive.install</code> to appear in Google Drive’s Open with menu. It never
+              requests full Drive access and never modifies files.
             </p>
 
             {!auth.hasClientId && (
@@ -197,8 +198,10 @@ export function OpenPage() {
 
             <dl className="security-facts">
               <div>
-                <dt>Scope</dt>
-                <dd><code>drive.file</code></dd>
+                <dt>Scopes</dt>
+                <dd>
+                  <code>drive.file</code>, <code>drive.install</code>
+                </dd>
               </div>
               <div>
                 <dt>Access</dt>

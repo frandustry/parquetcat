@@ -71,8 +71,11 @@ export function PrivacyPage() {
       <h2>Google Drive and Google user data</h2>
       <p>
         If you choose to open a file from Google Drive, ParquetCat uses Google Identity Services and
-        requests the <code>https://www.googleapis.com/auth/drive.file</code> scope. It does not
-        request full Drive access and does not request permission to create or modify files.
+        requests the <code>https://www.googleapis.com/auth/drive.file</code> and{' '}
+        <code>https://www.googleapis.com/auth/drive.install</code> scopes. <code>drive.file</code>{' '}
+        lets ParquetCat read files you open with it; <code>drive.install</code> only adds ParquetCat
+        to your Google Drive “Open with” menu and does not grant access to Drive files. ParquetCat
+        does not request full Drive access or permission to create or modify files.
       </p>
       <p>
         ParquetCat calls the Google Drive API directly from your browser to retrieve file metadata
@@ -270,10 +273,11 @@ export function TermsPage() {
 
       <h2>Google Drive</h2>
       <p>
-        Google Drive access is subject to Google’s terms and policies. ParquetCat requests only the
-        <code>drive.file</code> scope and only issues read requests. It does not guarantee that any
-        file will be accessible, intact, or supported. You can revoke access through your Google
-        Account.
+        Google Drive access is subject to Google’s terms and policies. ParquetCat requests the{' '}
+        <code>drive.file</code> scope to read files you open with it and the{' '}
+        <code>drive.install</code> scope to add ParquetCat to Drive’s “Open with” menu, and only
+        issues read requests. It does not guarantee that any file will be accessible, intact, or
+        supported. You can revoke access through your Google Account.
       </p>
 
       <h2>No warranty</h2>
@@ -581,7 +585,11 @@ export function SecurityPage() {
       <ul>
         <li>No application backend, no server-side dataset processing.</li>
         <li>OAuth access tokens live in memory only and are never logged or persisted.</li>
-        <li>Google Drive integration is read-only and scoped to <code>drive.file</code>.</li>
+        <li>
+          Google Drive integration is read-only and requests <code>drive.file</code> (access to files
+          opened with ParquetCat) and <code>drive.install</code> (adds ParquetCat to Drive’s Open
+          with menu).
+        </li>
         <li>Dataset bytes are read directly by the browser; none are sent to the app host.</li>
         <li>
           No advertising or third-party analytics scripts are loaded by the app itself.

@@ -113,7 +113,8 @@ rejects pending bridges and aborts the main-thread range requests.
 1. `/open?state=…` is parsed strictly: URL-decoded JSON, size limit, allowed
    action (`open`), 1–20 valid file IDs, optional valid resource keys, userId.
 2. GIS is loaded only after the user chooses to connect. The token client requests
-   only `drive.file`.
+   `drive.file` and `drive.install` (`drive.install` only registers the app in
+   Drive's “Open with” menu and grants no file access).
 3. `files.get` checks metadata, MIME/extension, trashed state, download capability
    and size before any media request.
 4. Media ranges are fetched directly from Google with the token in an

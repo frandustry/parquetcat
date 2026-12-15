@@ -188,7 +188,7 @@ test.describe('Google Drive integration (mocked API)', () => {
                   config.callback({
                     access_token: calls === 1 ? firstToken : `${firstToken}-renewed`,
                     expires_in: 3600,
-                    scope: 'https://www.googleapis.com/auth/drive.file',
+                    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install',
                   })
                 },
               }),

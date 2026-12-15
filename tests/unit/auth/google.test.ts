@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   DRIVE_FILE_SCOPE,
+  DRIVE_INSTALL_SCOPE,
+  DRIVE_SCOPE,
   GoogleAuth,
   type GoogleOAuthApi,
 } from '../../../src/auth/google.js'
@@ -12,18 +14,21 @@ interface FakeClient {
 function fakeGis(response: Record<string, unknown> = {}): {
   gis: GoogleOAuthApi
   clients: FakeClient[]
+  requestedScopes: string[]
   revoked: string[]
 } {
   const clients: FakeClient[] = []
+  const requestedScopes: string[] = []
   const revoked: string[] = []
   const gis: GoogleOAuthApi = {
     initTokenClient: config => {
+      requestedScopes.push(config.scope)
       const client: FakeClient = {
         requestAccessToken: vi.fn(() => {
           config.callback({
             access_token: 'fake-access-token-value',
             expires_in: 3600,
-            scope: DRIVE_FILE_SCOPE,
+            scope: DRIVE_SCOPE,
             ...response,
           })
         }),
@@ -31,20 +36,22 @@ function fakeGis(response: Record<string, unknown> = {}): {
       clients.push(client)
       return client as unknown as ReturnType<GoogleOAuthApi['initTokenClient']>
     },
-    hasGrantedAllScopes: (_response, ...scopes) => scopes.includes(DRIVE_FILE_SCOPE),
+    hasGrantedAllScopes: (_response, ...scopes) =>
+      scopes.every(scope => scope === DRIVE_FILE_SCOPE || scope === DRIVE_INSTALL_SCOPE),
     revoke: (token, callback) => {
       revoked.push(token)
       callback({ successful: true })
     },
   }
-  return { gis, clients, revoked }
+  return { gis, clients, requestedScopes, revoked }
 }
 
 describe('GoogleAuth', () => {
   it('keeps the token out of snapshots and returns it from memory', async () => {
-    const { gis } = fakeGis()
+    const { gis, requestedScopes } = fakeGis()
     const auth = new GoogleAuth({ clientId: 'client.apps.googleusercontent.com', loadGis: async () => gis })
     await auth.connect()
+    expect(requestedScopes).toEqual([`${DRIVE_FILE_SCOPE} ${DRIVE_INSTALL_SCOPE}`])
     expect(auth.getSnapshot().status).toBe('connected')
     expect(JSON.stringify(auth.getSnapshot())).not.toContain('fake-access-token')
     expect(auth.getAccessToken()).toBe('fake-access-token-value')
@@ -64,11 +71,20 @@ describe('GoogleAuth', () => {
     expect(auth.getSnapshot().status).toBe('expired')
   })
 
-  it('rejects when Drive scope is not granted', async () => {
+  it('rejects when required Drive scopes are not granted', async () => {
     const gis = fakeGis().gis
     gis.hasGrantedAllScopes = () => false
     const auth = new GoogleAuth({ clientId: 'client', loadGis: async () => gis })
-    await expect(auth.connect()).rejects.toThrow(/file access was not granted/i)
+    await expect(auth.connect()).rejects.toThrow(/Drive access was not granted/i)
+    expect(auth.getSnapshot().status).toBe('error')
+  })
+
+  it('rejects when drive.install is missing', async () => {
+    const gis = fakeGis().gis
+    gis.hasGrantedAllScopes = (_response, ...scopes) =>
+      scopes.every(scope => scope === DRIVE_FILE_SCOPE)
+    const auth = new GoogleAuth({ clientId: 'client', loadGis: async () => gis })
+    await expect(auth.connect()).rejects.toThrow(/drive\.install/i)
     expect(auth.getSnapshot().status).toBe('error')
   })
 
@@ -128,7 +144,7 @@ describe('GoogleAuth', () => {
     callback!({
       access_token: 'token-value-long-enough',
       expires_in: 3600,
-      scope: DRIVE_FILE_SCOPE,
+      scope: DRIVE_SCOPE,
     })
     await Promise.all([first, second])
     expect(auth.getSnapshot().status).toBe('connected')

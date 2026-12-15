@@ -148,8 +148,9 @@ export function OverviewPanel({ info, sourceKind }: { info: DatasetInfo; sourceK
       </section>
 
       <p className="small muted">
-        ParquetCat does not modify this file. Drive access is read-only and uses the{' '}
-        <code>drive.file</code> scope.
+        ParquetCat does not modify this file. Drive access is read-only: <code>drive.file</code>{' '}
+        reads files opened with ParquetCat, and <code>drive.install</code> adds ParquetCat to
+        Drive’s Open with menu.
       </p>
     </div>
   )

@@ -19,10 +19,13 @@ Official references:
 3. Configure the OAuth consent screen:
    - App name, support email, logo, privacy policy and terms URLs. Use the
      ParquetCat public pages (for example `/privacy`, `/terms`, `/support`).
-   - Add only the scope `https://www.googleapis.com/auth/drive.file`.
+   - Add both non-sensitive scopes:
+     - `https://www.googleapis.com/auth/drive.file` — read files opened with
+       ParquetCat.
+     - `https://www.googleapis.com/auth/drive.install` — register ParquetCat in
+       the user's Google Drive “Open with” menu. It grants no file access.
    - While testing, add your Google account as a **Test user** if the app is in
      testing status.
-   - `drive.install` is not required because ParquetCat never creates files.
 4. Create an **OAuth 2.0 Client ID** of type **Web application**.
    - Authorised JavaScript origins:
      - `https://parquetcat.frandustry.com`
@@ -54,9 +57,20 @@ Marketplace → Drive app):
 - **Open with:** enabled.
 - **New/Importing:** disabled. ParquetCat is read-only and cannot create a file.
 - **Shortcuts:** ParquetCat intentionally rejects shortcuts; do not claim support.
+- **OAuth client IDs (if shown):** select/enter the Web OAuth client ID.
 - If the console requires a verification or branding review, complete it in the
   project owner's account. **Do not submit for review without explicit approval
   from the product owner.**
+
+Marketplace SDK **App Configuration** must list the same two OAuth scopes as the
+OAuth consent screen. `drive.install` is what registers ParquetCat in the
+user's Drive “Open with” menu when they authorize the app. Drive-only apps do
+not have Marketplace “Draft Testers”; to test before a public listing is
+approved, authorize the app once with both scopes using the test Google account.
+Drive propagates the integration asynchronously, sometimes only after a few
+hours (icons can take up to 24 hours). A public Marketplace listing still
+requires a complete Store Listing and Google review before other users can find
+or install it.
 
 Drive appends a URL-encoded `state` query to the Open URL. ParquetCat expects the
 normal app-specific payload:
@@ -76,8 +90,11 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
 
 ## 3. Runtime behaviour to verify
 
-1. Open a small `.parquet` file in Drive → right-click → **Open with →
-   ParquetCat**.
+1. After deploying this build, authorize Google Drive on the site once so the
+   token grant includes `drive.install`. Revoke the previous grant or reconnect
+   if the old token only had `drive.file`. Wait for Google to propagate the
+   integration, then open a small `.parquet` file in Drive → right-click →
+   **Open with → ParquetCat**.
 2. Confirm the page is `/open?state=…`, the state is parsed, and the overview
    loads.
 3. In browser devtools, confirm:
@@ -147,8 +164,9 @@ Marketplace listing requirements change. Before any submission:
 - Confirm the published privacy policy matches the implementation, including
   local storage and hosting logs.
 - Provide a demo video and test instructions if requested.
-- Explain the `drive.file` scope accurately: read-only access to files selected
-  via Open with.
+- Explain the scopes accurately: `drive.file` grants read access to files
+  opened with ParquetCat; `drive.install` only adds ParquetCat to Drive's “Open
+  with” menu and grants no file access.
 - Do not claim certifications, audits or capabilities that are not implemented.
 - Obtain explicit owner approval before submitting.
 
@@ -167,3 +185,5 @@ to provide.
 | Content-Range is null in JS | CORS did not expose the header. See the residual risk above. |
 | Google popup blocked | Allow popups for the site; retry the connect button. |
 | SQL disabled on Drive | The file exceeds the SQL snapshot cap or no snapshot was explicitly loaded. |
+| ParquetCat missing from Drive “Open with” | The OAuth grant lacks `drive.install` (re-authorize after adding it to the OAuth consent screen and Marketplace SDK scopes), the Drive UI integration or Marketplace App Configuration is not saved, the change has not propagated yet (wait a few hours), or the public Marketplace listing is not published/installed. Drive-only apps have no Draft Testers. |
+| Open with appears but not on a `.parquet` file | Confirm the Drive UI integration lists `application/vnd.apache.parquet` and `parquet`; shortcuts and Google Workspace files are unsupported. |

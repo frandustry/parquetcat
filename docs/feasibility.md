@@ -61,23 +61,26 @@ Verified from the official
 - The GIS docs recommend `Cross-Origin-Opener-Policy:
   same-origin-allow-popups` for popup flows.
 
-**Implementation decision:** request only
-`https://www.googleapis.com/auth/drive.file`. Do not request
-`drive.install` because ParquetCat never creates files. Store the access token
-in a module-scoped variable; expose only status to React. Never write it to
-localStorage, sessionStorage, IndexedDB, cookies, URLs or logs. On expiry (401)
-keep the open file and metadata, show a reconnect action, and retry reads after
-the user obtains a new token.
+**Implementation decision (updated 2026-12-15):** request
+`https://www.googleapis.com/auth/drive.file` and
+`https://www.googleapis.com/auth/drive.install`. Google requires `drive.install`
+for an app to be registered in the Drive “Open with” menu; it is non-sensitive
+and grants no file access (ParquetCat still only reads files opened with it and
+never creates or modifies files). Store the access token in a module-scoped
+variable; expose only status to React. Never write it to localStorage,
+sessionStorage, IndexedDB, cookies, URLs or logs. On expiry (401) keep the open
+file and metadata, show a reconnect action, and retry reads after the user
+obtains a new token.
 
-**Account-mismatch limitation:** with `drive.file` alone, the token response
-does not include a Google profile ID, so ParquetCat cannot cryptographically
+**Account-mismatch limitation:** the `drive.file` and `drive.install` scopes do
+not expose a Google profile ID, so ParquetCat cannot cryptographically
 match the token to `state.userId`. It compares `state.userId` only when a second
 Drive launch occurs in the same tab, and relies on Google's own authorization
 checks for file access. Avoiding extra scopes (`openid`, `userinfo.email`) is a
 deliberate privacy trade-off and is documented in `docs/security.md`.
 
-**Not verified live:** consent UI, popup behaviour, token issuance and `drive.file`
-file grants from an Open-with launch.
+**Not verified live:** consent UI, popup behaviour, token issuance, Drive
+“Open with” registration and `drive.file` file grants from an Open-with launch.
 
 ## 3. Authenticated HTTP Range requests and CORS
 
