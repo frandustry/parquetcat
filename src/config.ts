@@ -12,6 +12,7 @@ const cacheMib = readBoundedNumber(import.meta.env.VITE_CACHE_MIB, 64, 4, 1024)
 const readAheadKib = readBoundedNumber(import.meta.env.VITE_READ_AHEAD_KIB, 256, 0, 4096)
 const concurrentRequests = readBoundedNumber(import.meta.env.VITE_MAX_CONCURRENT_REQUESTS, 4, 1, 8)
 const driveSnapshotMib = readBoundedNumber(import.meta.env.VITE_DRIVE_SQL_SNAPSHOT_MIB, 128, 16, 2048)
+const sqliteSnapshotMib = readBoundedNumber(import.meta.env.VITE_SQLITE_SNAPSHOT_MIB, 128, 16, 512)
 
 export const config = {
   appName: 'ParquetCat',
@@ -54,6 +55,12 @@ export const config = {
     maxSqlExportRows: 5000,
     /** Above this Drive file size, SQL requires the disclosed explicit snapshot. */
     driveSqlSnapshotBytes: driveSnapshotMib * MIB,
+    /** Drive non-Parquet formats are downloaded in full; above this size they are refused. */
+    driveTabularSnapshotBytes: driveSnapshotMib * MIB,
+    /** SQLite files must be loaded into sql.js memory in full. */
+    sqliteSnapshotBytes: sqliteSnapshotMib * MIB,
+    /** Local XLSX workbook sheet metadata is read from the ZIP directory; above this size it is refused. */
+    xlsxSheetScanBytes: 128 * MIB,
     /** Bounds on untrusted parquet metadata structures. */
     maxRowGroups: 100_000,
     maxSchemaElements: 100_000,

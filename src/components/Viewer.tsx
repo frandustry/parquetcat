@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import type { DatasetSession } from '../dataset/session.js'
+import { isTabularInfo, type AnyDatasetInfo, type DatasetSession } from '../dataset/types.js'
 import { googleAuth } from '../auth/instance.js'
 import { useAuthSnapshot } from '../auth/useAuth.js'
 import { formatBytes, formatCount } from '../utils/format.js'
@@ -51,9 +51,35 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
   const [reconnecting, setReconnecting] = useState(false)
   const [reconnectError, setReconnectError] = useState<string | null>(null)
   const [justReconnected, setJustReconnected] = useState(false)
+  const [info, setInfo] = useState<AnyDatasetInfo>(() => session.openResult.metadata)
+  const [switchingTable, setSwitchingTable] = useState(false)
+  const [tableError, setTableError] = useState<string | null>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
   const panelsRef = useRef<HTMLDivElement>(null)
-  const info = session.openResult.metadata
+  const tabular = isTabularInfo(info) ? info : null
+  const activeTableId = tabular?.activeTable?.id ?? null
+  const rowGroupCount = isTabularInfo(info) ? null : info.numRowGroups
+
+  useEffect(() => {
+    setInfo(session.openResult.metadata)
+    setTableError(null)
+    setSwitchingTable(false)
+  }, [session])
+
+  const selectTable = async (tableId: string) => {
+    if (!session.selectTable || switchingTable) return
+    setSwitchingTable(true)
+    setTableError(null)
+    try {
+      const next = await session.selectTable(tableId)
+      setInfo(next)
+      setVisited(current => new Set(current).add('overview'))
+    } catch (error) {
+      setTableError(errorMessage(error))
+    } finally {
+      setSwitchingTable(false)
+    }
+  }
 
   const onAuthRequired = useCallback(() => {
     googleAuth.markExpired()
@@ -147,12 +173,50 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
                 <dt>Columns</dt>
                 <dd>{formatCount(info.topLevelColumnCount)}</dd>
               </div>
-              <div>
-                <dt>Row groups</dt>
-                <dd>{formatCount(info.numRowGroups)}</dd>
-              </div>
+              {tabular ? (
+                <div>
+                  <dt>
+                    {tabular.format === 'xlsx'
+                      ? 'Sheets'
+                      : tabular.format === 'sqlite' || tabular.format === 'duckdb'
+                        ? 'Tables'
+                        : 'Format'}
+                  </dt>
+                  <dd>
+                    {tabular.format === 'xlsx' || tabular.format === 'sqlite' || tabular.format === 'duckdb'
+                      ? formatCount(tabular.tables.length)
+                      : tabular.formatLabel}
+                  </dd>
+                </div>
+              ) : (
+                <div>
+                  <dt>Row groups</dt>
+                  <dd>{formatCount(rowGroupCount ?? 0)}</dd>
+                </div>
+              )}
             </dl>
           </div>
+
+          {tabular && tabular.tables.length > 1 && session.selectTable && (
+            <label className="table-picker">
+              <span>{tabular.format === 'xlsx' ? 'Worksheet' : 'Table'}</span>
+              <select
+                value={activeTableId ?? ''}
+                onChange={event => void selectTable(event.target.value)}
+                disabled={switchingTable}
+                aria-label={tabular.format === 'xlsx' ? 'Choose worksheet' : 'Choose table'}
+              >
+                {tabular.tables.map(table => (
+                  <option key={table.id} value={table.id}>
+                    {table.label}
+                    {table.kind === 'view' ? ' (view)' : ''}
+                  </option>
+                ))}
+              </select>
+              {switchingTable && <span className="small muted">Loading table…</span>}
+              {tableError && <span className="inline-error small">{tableError}</span>}
+            </label>
+          )}
 
           <nav className="tab-list" role="tablist" aria-orientation="vertical" aria-label="Dataset sections">
             {TABS.map((entry, index) => (
@@ -229,7 +293,7 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
             </div>
           )}
 
-          <PanelErrorBoundary resetKey={`${session.fileName}-${tab}`}>
+          <PanelErrorBoundary resetKey={`${session.fileName}-${activeTableId ?? 'base'}-${tab}`}>
             <div
               id="panel-overview"
               role="tabpanel"
@@ -246,7 +310,9 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
             >
               {visited.has('data') && (
                 <DataPanel
+                  key={`${session.fileName}:${activeTableId ?? 'base'}`}
                   session={session}
+                  info={info}
                   authConnected={session.kind === 'local' || auth.status === 'connected'}
                   onAuthRequired={onAuthRequired}
                   onReconnect={() => void reconnect()}
@@ -287,6 +353,7 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
                   diagnostics={session.diagnostics}
                   sourceKind={session.kind}
                   fileName={session.fileName}
+                  info={info}
                 />
               )}
             </div>

@@ -19,10 +19,11 @@ Output: `dist/`.
 The build:
 
 - type-checks all configs;
-- bundles React, hyparquet, DuckDB-Wasm glue and the Worker scripts;
+- bundles React, hyparquet, DuckDB-Wasm, sql.js, fflate, hyparquet-writer and the
+  Worker scripts (parquet and sqlite workers, plus sql.js Wasm asset);
 - splits the pinned DuckDB EH Wasm module into three parts (16 MiB, 16 MiB,
   ~0.7 MiB) plus a manifest, because Cloudflare limits static assets to 25 MiB;
-- copies the pinned signed `parquet` and `json` DuckDB extensions into
+- copies the pinned signed `parquet`, `json` and `excel` DuckDB extensions into
   `extension-repository/v1.4.3/wasm_eh/`;
 - verifies the vendored extension SHA-256 values and DuckDB package version;
 - injects the production CSP into `index.html`;
@@ -39,6 +40,8 @@ dist/duckdb/duckdb-eh-1.32.0-part1.wasm
 dist/duckdb/duckdb-eh-1.32.0-part2.wasm
 dist/extension-repository/v1.4.3/wasm_eh/parquet.duckdb_extension.wasm
 dist/extension-repository/v1.4.3/wasm_eh/json.duckdb_extension.wasm
+dist/extension-repository/v1.4.3/wasm_eh/excel.duckdb_extension.wasm
+dist/assets/sql-wasm-*.wasm
 ```
 
 Verify no file exceeds 25 MiB:
@@ -76,7 +79,8 @@ Public build-time values only:
 | `VITE_CACHE_MIB` | No | Range cache limit, default 64 |
 | `VITE_READ_AHEAD_KIB` | No | Read-ahead for reads ≥4 KiB, default 256 |
 | `VITE_MAX_CONCURRENT_REQUESTS` | No | Range request concurrency, default 4 |
-| `VITE_DRIVE_SQL_SNAPSHOT_MIB` | No | Drive SQL snapshot cap, default 128 |
+| `VITE_DRIVE_SQL_SNAPSHOT_MIB` | No | Drive SQL and non-Parquet Drive snapshot cap, default 128 |
+| `VITE_SQLITE_SNAPSHOT_MIB` | No | Local SQLite file cap, default 128 |
 
 Do not put secrets in any `VITE_` variable: Vite embeds them in the client
 bundle. There is no client secret or backend.
@@ -158,8 +162,10 @@ Workers Static Assets.
    - `/duckdb/duckdb-eh-manifest.json` has `Cache-Control: no-cache`;
    - `/duckdb/duckdb-eh-1.32.0-part0.wasm` and extension files have immutable
      cache headers and `application/wasm`.
-8. Open a local fixture, check metadata/preview, then open SQL and verify the
-   three Wasm parts and pinned extensions load from the same origin.
+8. Open a local Parquet fixture, check metadata/preview, then open SQL and verify
+   the three Wasm parts and pinned extensions load from the same origin. Open a
+   CSV, XLSX, SQLite and DuckDB fixture and verify their previews and SQL; verify
+   the Excel extension and sql.js Wasm load from the same origin.
 9. Check the browser console for CSP violations.
 10. Check `/open` without a state shows a controlled error; check a mocked or
     real Drive launch only with the test account.

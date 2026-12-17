@@ -1,14 +1,31 @@
 import { config } from '../config.js'
 import { DiagnosticsStore } from '../diagnostics/store.js'
-import { ParquetClient, type OpenResponse, type PreviewResponse } from '../engines/parquet/client.js'
+import { ParquetClient } from '../engines/parquet/client.js'
 import type { ParquetSafetyLimits, PreviewRequest } from '../engines/parquet/types.js'
+import {
+  detectFormatFromDriveMetadata,
+  detectLocalFormat,
+  isTabularFormat,
+} from '../formats.js'
+import {
+  openDriveTabularDataset,
+  openLocalTabularDataset,
+} from './tabularSession.js'
+import type {
+  DatasetOpenResponse,
+  DatasetSession,
+  DatasetSourceKind,
+  PreviewResponse,
+  SqlEngineKind,
+} from './types.js'
+import type { SqlExecutionEngine } from '../engines/sql/types.js'
 import { CachingRandomAccessFile } from '../storage/caching.js'
 import {
   GoogleDriveFile,
   type DriveFileMetadata,
 } from '../storage/drive.js'
 import { LocalFile } from '../storage/local.js'
-import { isAuthError as isStorageAuthError, type RandomAccessFile } from '../storage/types.js'
+import { isAuthError as isStorageAuthError, StorageError, type RandomAccessFile } from '../storage/types.js'
 
 export const parquetLimits: ParquetSafetyLimits = {
   maxMetadataBytes: config.limits.maxMetadataBytes,
@@ -26,31 +43,18 @@ export const parquetLimits: ParquetSafetyLimits = {
   maxPreviewUncompressedBytes: config.limits.maxPreviewUncompressedBytes,
 }
 
-export type DatasetSourceKind = 'local' | 'drive'
-
-export interface DatasetSession {
-  readonly kind: DatasetSourceKind
-  readonly fileName: string
-  readonly fileSize: number
-  readonly diagnostics: DiagnosticsStore
-  readonly openResult: OpenResponse
-  readonly driveMetadata: DriveFileMetadata | null
-  readonly localFile: File | null
-  readRaw(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>
-  preview(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResponse>
-  cancel(): void
-  close(): Promise<void>
-  isAuthError(error: unknown): boolean
-}
-
 class Session implements DatasetSession {
   readonly kind: DatasetSourceKind
+  readonly format = 'parquet' as const
   readonly fileName: string
   readonly fileSize: number
   readonly diagnostics: DiagnosticsStore
-  readonly openResult: OpenResponse
+  readonly openResult: DatasetOpenResponse
   readonly driveMetadata: DriveFileMetadata | null
   readonly localFile: File | null
+  readonly sqlEngine: SqlExecutionEngine | null = null
+  readonly sqlEngineKind: SqlEngineKind | null = null
+  readonly sqlPreloaded = false
   private readonly file: CachingRandomAccessFile
   private readonly adapter: RandomAccessFile
   private readonly client: ParquetClient
@@ -62,7 +66,7 @@ class Session implements DatasetSession {
     adapter: RandomAccessFile
     client: ParquetClient
     diagnostics: DiagnosticsStore
-    openResult: OpenResponse
+    openResult: DatasetOpenResponse
     driveMetadata: DriveFileMetadata | null
     localFile: File | null
   }) {
@@ -149,6 +153,10 @@ async function initialize(
 }
 
 export async function openLocalDataset(file: File, signal?: AbortSignal): Promise<DatasetSession> {
+  const format = await detectLocalFormat(file)
+  if (isTabularFormat(format)) {
+    return openLocalTabularDataset(file, format, signal)
+  }
   const adapter = new LocalFile(file, file.name)
   return initialize('local', adapter, new DiagnosticsStore(), null, file, signal)
 }
@@ -163,6 +171,22 @@ export interface OpenDriveDatasetOptions {
 export async function openDriveDataset(
   options: OpenDriveDatasetOptions,
 ): Promise<DatasetSession> {
+  const format = detectFormatFromDriveMetadata(options.metadata.name, options.metadata.mimeType)
+  if (!format) {
+    throw new StorageError(
+      'unsupported',
+      'This Google Drive file type is not supported. Supported formats: Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB.',
+    )
+  }
+  if (isTabularFormat(format)) {
+    return openDriveTabularDataset({
+      metadata: options.metadata,
+      format,
+      tokenProvider: options.tokenProvider,
+      ...(options.resourceKey ? { resourceKey: options.resourceKey } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+    })
+  }
   const diagnostics = new DiagnosticsStore()
   const adapter = new GoogleDriveFile({
     metadata: options.metadata,
@@ -175,3 +199,12 @@ export async function openDriveDataset(
   })
   return initialize('drive', adapter, diagnostics, options.metadata, null, options.signal)
 }
+
+export type {
+  AnyDatasetInfo,
+  DatasetOpenResponse,
+  DatasetSession,
+  DatasetSourceKind,
+  PreviewResponse,
+  SqlEngineKind,
+} from './types.js'

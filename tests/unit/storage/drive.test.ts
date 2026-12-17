@@ -67,6 +67,31 @@ describe('Drive metadata validation', () => {
     expect(isParquetDriveFile('data.bin', 'application/octet-stream')).toBe(false)
   })
 
+  it('accepts supported non-Parquet formats and still rejects unsupported types', () => {
+    for (const name of [
+      'data.csv',
+      'data.tsv',
+      'data.json',
+      'data.ndjson',
+      'data.jsonl',
+      'data.xlsx',
+      'data.sqlite',
+      'data.sqlite3',
+      'data.db',
+      'data.duckdb',
+      'data.ddb',
+    ]) {
+      expect(normalizeDriveMetadata(metadata({ name, mimeType: 'application/octet-stream' })).name).toBe(name)
+    }
+    expect(normalizeDriveMetadata(metadata({ name: 'data.bin', mimeType: 'text/csv' })).name).toBe('data.bin')
+    expect(() => normalizeDriveMetadata(metadata({ name: 'old.xls', mimeType: 'application/vnd.ms-excel' }))).toThrow(
+      StorageError,
+    )
+    expect(() => normalizeDriveMetadata(metadata({ name: 'photo.png', mimeType: 'image/png' }))).toThrow(
+      /not supported/i,
+    )
+  })
+
   it('validates sizes without converting through floating point', () => {
     expect(parseDriveSize('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER)
     expect(() => parseDriveSize('9007199254740992')).toThrow(/too large/i)

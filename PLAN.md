@@ -40,6 +40,7 @@ reference deployment is Cloudflare Workers Static Assets, using
 | 5 | SQL | Complete | Local files direct; Drive explicit capped snapshot; bounded read-only queries, export, cancellation |
 | 6 | Hardening | Complete for first release | CSP, caps, malformed-input tests, WCAG A/AA checks, privacy/legal pages |
 | 7 | Release readiness | Mostly complete | Tests/CI/docs ready; public deployment and live Drive verification intentionally not performed |
+| 8 | Multi-format tabular viewer | Complete locally (2026-12-17) | CSV/TSV/JSON/NDJSON/XLSX via DuckDB-Wasm; SQLite via sql.js; DuckDB read-only attach; tests/fixtures; Drive snapshot consent + cap |
 
 A milestone is only complete when its tests pass and its limitations are
 documented.
@@ -178,7 +179,7 @@ after instantiation. No full Wasm asset is shipped and no CDN is used.
 
 ### AD-011 — Self-hosted signed DuckDB extensions
 
-DuckDB's Parquet and JSON extensions are not bundled in the Wasm module. The
+DuckDB's Parquet, JSON and Excel extensions are not bundled in the Wasm module. The
 official signed `wasm_eh` extensions for the pinned DuckDB 1.4.3 runtime are
 vendored under `public/extension-repository/v1.4.3/wasm_eh/` and loaded through
 `custom_extension_repository` pointing at the app's own origin. SHA-256 hashes are
@@ -220,7 +221,7 @@ Verified from upstream documentation and/or live unauthenticated probes:
 - Local browser tests (Chromium 159) verify footer reads, preview, SQL, exports,
   cancellation, mocked GIS/Drive ranges, resource keys, reauthorization and
   production CSP.
-- The pinned signed Parquet/JSON extensions load from the app's own static
+- The pinned signed Parquet/JSON/Excel extensions load from the app's own static
   repository; the ~34 MiB DuckDB Wasm is split below Cloudflare's 25 MiB limit.
 - hyparquet supports async random access, footer-only metadata reads, row/column
   selection, optional offset indexes and INT64 `BigInt` values.
@@ -269,6 +270,28 @@ The UI and documentation must not claim these are verified.
   integration, headers, resource keys and reauthorization path without claiming
   live verification.
 
+
+### AD-009 — Multi-format tabular support (2026-12-17)
+
+- Keep Parquet on its footer-first hyparquet range engine.
+- Add `formats.ts` extension/magic detection plus a `TabularSession` abstraction.
+- Use DuckDB-Wasm for CSV, TSV, JSON, NDJSON, Excel `.xlsx` (vendored signed
+  `excel` extension; worksheet names via fflate) and DuckDB database files
+  (`ATTACH ... (READ_ONLY)`). `dataset` is a replaceable view over the active
+  table/sheet; previews and schema use bounded DuckDB queries.
+- Use sql.js in a dedicated Web Worker for SQLite: `PRAGMA query_only = ON`,
+  `trusted_schema = OFF`, a read-only SQL analyzer, `dataset` temp view, bounded
+  results, local CSV/JSON/Parquet export and worker re-creation on cancellation.
+  The DuckDB sqlite_scanner extension cannot open virtual files in the pinned
+  Wasm runtime.
+- Local SQLite files, local XLSX workbook metadata scanning and non-Parquet Drive
+  snapshots are capped (default 128 MiB). Non-Parquet Drive files require an
+  explicit full-download consent screen; Parquet keeps range requests.
+- Privacy/legal/security/README/deployment docs and UI copy must stay updated
+  when supported formats or caps change.
+- Drive UI Integration MIME types/extensions must be updated in Google Cloud by
+  the owner after local verification; do not add `application/octet-stream`.
+
 ## Non-goals for the first release
 
 - Writing or modifying Drive files.
@@ -305,3 +328,24 @@ successful authenticated 206 responses, CORS-exposed `Content-Range`, resource
 keys against a real link-shared file, Cloudflare Workers deployment, or large-file
 performance. Those remain manual verification items in
 `docs/google-drive-setup.md`, `docs/deployment.md` and `docs/feasibility.md`.
+
+
+### Multi-format verification log (2026-12-17)
+
+Run in the development environment on branch `feat/multi-format` (not pushed at the time of this log):
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run lint` | Passed |
+| `npm test` | 87 tests passed across 11 files |
+| `npm run build` | Passed; DuckDB, sql.js Wasm and extensions under 25 MiB per asset |
+| `npm run e2e` | 18 Playwright tests passed against the production build |
+| `npx wrangler deploy --dry-run` | Validated `dist` assets read (40 files); no deployment performed |
+
+E2E covers local CSV/TSV/JSON/NDJSON/Excel/SQLite/DuckDB open, preview, schema,
+table/worksheet switching, SQL query/export/cancel, read-only rejection, SQLite
+worker restart after cancellation, WCAG checks, and mocked Drive CSV snapshot
+consent. Live Drive non-Parquet download and real `.xlsx`/DuckDB files beyond
+synthetic fixtures still require manual verification by the owner; no changes
+were pushed and no MIME/Drive configuration was altered.

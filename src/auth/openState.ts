@@ -73,7 +73,7 @@ export function parseDriveOpenState(search: string): DriveOpenState {
   if ('exportIds' in parsed) {
     throw new OpenStateError(
       'workspace-unsupported',
-      'Google Workspace documents are not supported. ParquetCat only opens .parquet files.',
+      'Google Workspace documents are not supported. ParquetCat opens Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files.',
     )
   }
 
@@ -81,7 +81,7 @@ export function parseDriveOpenState(search: string): DriveOpenState {
   if (action !== 'open') {
     throw new OpenStateError(
       'unsupported-action',
-      'This Google Drive action is not supported. Use Open with → ParquetCat on a .parquet file.',
+      'This Google Drive action is not supported. Use Open with → ParquetCat on a supported file.',
     )
   }
 

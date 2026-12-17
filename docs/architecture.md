@@ -2,7 +2,8 @@
 
 ParquetCat is a static single-page application. There is no application backend,
 no server-side database, no server-side computation and no application-level
-telemetry. All dataset processing happens inside the browser tab. Consent-gated
+telemetry. All dataset processing happens inside the browser tab. It opens
+Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files. Consent-gated
 page analytics is handled outside the app bundle at Cloudflare's edge by
 Cloudflare Zaraz, which forwards page views to Google Analytics 4 with URL query
 parameters removed.
@@ -10,17 +11,23 @@ parameters removed.
 ## High-level flow
 
 ```text
-Local File / Google Drive ──► RandomAccessFile ──► CachingRandomAccessFile
+Local File / Google Drive ──► format detection
+        │
+        ├─ Parquet ─► RandomAccessFile ─► CachingRandomAccessFile
+        │                                      │
+        │                                      ▼
+        │                            Parquet worker bridge
+        │                                      │
+        │                                      ▼
+        │                            Hyparquet + compressors
+        │
+        ├─ CSV/TSV/JSON/NDJSON/XLSX/DuckDB ─► DuckDB-Wasm tabular backend
+        │                                      (local file handle or full snapshot)
+        │
+        └─ SQLite ─► local/Drive full snapshot cap ─► sql.js Web Worker
                                                        │
-                                   ┌───────────────────┴───────────────────┐
-                                   ▼                                       ▼
-                         Parquet worker bridge                     DuckDB-Wasm (SQL)
-                         (metadata + previews)                     (explicit load)
-                                   │                                       │
-                                   ▼                                       ▼
-                         Hyparquet + compressors                 Parquet/JSON extensions
-                                   │                                       │
-                                   └──────────────► React UI ◄─────────────┘
+                                                       ▼
+                                                    React UI
 ```
 
 OAuth tokens never leave the auth module's memory and are never sent to the
@@ -36,9 +43,12 @@ src/
   storage/     RandomAccessFile adapters, block LRU, coalescing range loader, retry/errors
   engines/
     parquet/   Footer parsing, safety caps, metadata summary, preview formatting
-    duckdb/    DuckDB-Wasm lifecycle, read-only SQL validation, result formatting
-  workers/     Parquet worker and main-thread bridge
-  dataset/     Per-file session that composes storage + worker + diagnostics
+    duckdb/    DuckDB-Wasm lifecycle, tabular loading, read-only SQL, formatting
+    sqlite/    sql.js worker protocol, read-only SQL validation, result conversion
+    tabular/   Backend interface, DuckDB/SQLite backends, Excel worksheet parsing
+  workers/     Parquet worker, sqlite.worker.ts and main-thread bridges
+  formats.ts   Supported format definitions, extension and magic detection
+  dataset/     Unified session types, Parquet session, tabular session snapshot logic
   diagnostics/ Observable measured metrics
   components/  Viewer, tabs, data grid, schema, SQL, diagnostics, legal chrome
   pages/       Landing, Google Drive Open-with flow, legal pages
@@ -108,6 +118,39 @@ not computed by scanning data.
 The worker has no credentials. Cancellation increments an operation generation,
 rejects pending bridges and aborts the main-thread range requests.
 
+## Non-Parquet tabular formats
+
+Format detection uses the file extension and a small magic-byte check for local
+files (`src/formats.ts`); Drive files are detected from name/MIME. `.xls`/`.xlsb`
+are rejected explicitly. `.db` is sniffed as SQLite or DuckDB locally.
+
+- **CSV/TSV/JSON/NDJSON/XLSX/DuckDB:** a `TabularSession` owns a `DuckDbEngine`.
+  CSV/TSV/JSON use DuckDB's built-in readers and vendored JSON extension; XLSX
+  uses the pinned signed `excel` extension and worksheet names read from the
+  workbook ZIP (only `workbook.xml` is decompressed with fflate). DuckDB database
+  files are attached `READ_ONLY` under alias `source_db` and user tables/views are
+  listed from `duckdb_tables()`/`duckdb_views()`. A `dataset` view points at the
+  active table/sheet. Overview, Schema and Data previews are generated via
+  bounded DuckDB queries (`DESCRIBE`, `COUNT(*)`, `SELECT ... LIMIT/OFFSET`).
+- **SQLite:** a `TabularSession` owns a `SqliteEngine` backed by sql.js in
+  `src/workers/sqlite.worker.ts`. The database bytes are loaded into a worker
+  (`PRAGMA query_only = ON`, `PRAGMA trusted_schema = OFF`); a temporary `dataset`
+  view is recreated for the active table. The SQL editor runs read-only
+  `SELECT/WITH/VALUES/EXPLAIN` and non-assigning `PRAGMA` statements through the
+  same worker. Cancelling a running query terminates the worker; the retained
+  snapshot recreates it and restores the active `dataset` view on the next
+  request.
+- **Size and memory limits:** local SQLite files are limited to the configured
+  `sqliteSnapshotBytes` (default 128 MiB); local Excel worksheet metadata scanning
+  is limited to 128 MiB. Non-Parquet Drive files are downloaded in full only after
+  an explicit consent screen, under `driveTabularSnapshotBytes` (default 128 MiB,
+  shared with the Drive SQL snapshot setting). Exceeding a cap produces a
+  controlled error and no silent fallback.
+- **Results and exports:** DuckDB-backed formats share the read-only SQL
+  validation and export path. SQLite uses a separate read-only statement analyzer
+  and strict row/column/text-byte limits; exports are produced locally (CSV/JSON
+  serialization and Parquet via hyparquet-writer).
+
 ## Google Drive Open-with flow
 
 1. `/open?state=…` is parsed strictly: URL-decoded JSON, size limit, allowed
@@ -115,11 +158,15 @@ rejects pending bridges and aborts the main-thread range requests.
 2. GIS is loaded only after the user chooses to connect. The token client requests
    `drive.file` and `drive.install` (`drive.install` only registers the app in
    Drive's “Open with” menu and grants no file access).
-3. `files.get` checks metadata, MIME/extension, trashed state, download capability
-   and size before any media request.
-4. Media ranges are fetched directly from Google with the token in an
+3. `files.get` checks metadata, supported extension/MIME, trashed state, download
+   capability and size before any media request.
+4. For Parquet, media ranges are fetched directly from Google with the token in an
    Authorization header and the resource key header when supplied.
-5. A 401 marks the auth state expired. The open session, parsed metadata and the
+5. For CSV/TSV/JSON/NDJSON/XLSX/SQLite/DuckDB, the metadata response only leads to
+   an explicit consent screen. After confirmation, the full file is downloaded in
+   bounded chunks (subject to the configured cap) into tab memory and processed
+   locally; OAuth tokens are never passed to the SQLite or DuckDB workers.
+6. A 401 marks the auth state expired. The open session, parsed metadata and the
    selected tab remain; the user reconnects and retries the failed operation. A
    new token is read dynamically by the storage adapter.
 
@@ -131,13 +178,17 @@ its own session and diagnostics. Switching files closes the previous session.
 DuckDB-Wasm is pinned to 1.32.0 (DuckDB 1.4.3). It runs in its worker; the main
 thread only orchestrates.
 
-- **Local file SQL** registers a browser `File` handle
+- **Local Parquet SQL** registers a browser `File` handle
   (`DuckDBDataProtocol.BROWSER_FILEREADER`). DuckDB reads the local file itself;
   those reads are outside ParquetCat's range cache and are disclosed as such.
-- **Drive SQL** downloads the complete file only after explicit consent, under a
-  default 128 MiB cap, and registers the bytes as a virtual file. This is a
-  documented limitation, not a silent fallback.
-- The app fetches the pinned signed Parquet and JSON extension binaries from its
+  Local CSV/TSV/JSON/NDJSON/XLSX use the same file-handle path.
+- **Drive SQL** downloads the complete Parquet file only after explicit consent,
+  under a default 128 MiB cap, and registers the bytes as a virtual file. This is
+  a documented limitation, not a silent fallback.
+- **DuckDB database files** are attached with `READ_ONLY`; **SQLite databases**
+  run through sql.js with `query_only` enabled, not through the DuckDB SQLite
+  extension (whose file VFS does not work with DuckDB-Wasm's virtual files).
+- The app fetches the pinned signed Parquet/JSON/Excel extension binaries from its
   own `/extension-repository/v1.4.3/wasm_eh/` path. Autoinstall/autoload and the
   HTTP filesystem are disabled. External URL literals are rejected.
 - SQL statements are restricted to SELECT/WITH/FROM/SUMMARIZE (wrapped in a
@@ -161,7 +212,7 @@ At build time a Vite plugin:
 1. reads the pinned module,
 2. emits 16 MiB parts under `dist/duckdb/`,
 3. emits a manifest with version, total size and per-part sizes,
-4. verifies the vendored extension SHA-256 values.
+4. verifies the vendored Parquet/JSON/Excel extension SHA-256 values.
 
 At runtime `src/engines/duckdb/assets.ts` fetches the manifest and same-origin
 parts, validates sizes and assembles a Blob URL for DuckDB instantiation. The

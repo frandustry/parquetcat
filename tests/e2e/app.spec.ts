@@ -161,6 +161,221 @@ test.describe('local viewer', () => {
   })
 })
 
+test.describe('local tabular formats', () => {
+  const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url).pathname
+
+  async function openFixture(page: Page, name: string): Promise<void> {
+    await page.goto('/')
+    await page.locator('#file-input').setInputFiles(fixture(name))
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+  }
+
+  test('opens CSV, previews data, runs SQL and exports CSV/JSON/Parquet', async ({ page }) => {
+    await openFixture(page, 'sample.csv')
+    await expect(page.locator('.viewer-file-title')).toContainText('sample.csv')
+    await expect(page.locator('.file-facts')).toContainText('CSV')
+    await expect(page.locator('.notice-warning')).toContainText(/inferred by DuckDB/i)
+
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-row').first()).toContainText('Alice')
+    await expect(page.locator('.data-grid-header')).toContainText('score')
+
+    await page.getByRole('tab', { name: 'Schema' }).click()
+    const schemaPanel = page.locator('#panel-schema')
+    await expect(schemaPanel).toContainText('score')
+    await expect(schemaPanel).toContainText('DOUBLE')
+
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await expect(page.locator('#sql-editor')).toBeVisible({ timeout: 30_000 })
+    await page.locator('#sql-editor').fill('SELECT name, score FROM dataset ORDER BY id;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status')).toContainText('4 rows', { timeout: 20_000 })
+    await expect(page.locator('.query-result')).toContainText('Alice')
+
+    const csvDownload = page.waitForEvent('download')
+    await page.locator('.query-result').getByRole('button', { name: /^CSV$/ }).click()
+    const csvPath = await (await csvDownload).path()
+    const csv = await readFile(csvPath!, 'utf8')
+    expect(csv).toContain('name,score')
+    expect(csv).toContain('Alice,10.5')
+
+    const jsonDownload = page.waitForEvent('download')
+    await page.locator('.query-result').getByRole('button', { name: /^JSON$/ }).click()
+    const jsonPath = await (await jsonDownload).path()
+    const parsed = JSON.parse(await readFile(jsonPath!, 'utf8')) as Array<Record<string, unknown>>
+    expect(parsed).toHaveLength(4)
+    expect(parsed[0]?.name).toBe('Alice')
+
+    const parquetDownload = page.waitForEvent('download')
+    await page.locator('.query-result').getByRole('button', { name: /^Parquet$/ }).click()
+    const parquetPath = await (await parquetDownload).path()
+    const parquet = await readFile(parquetPath!)
+    expect(parquet.subarray(0, 4).toString('ascii')).toBe('PAR1')
+    expect(parquet.subarray(-4).toString('ascii')).toBe('PAR1')
+  })
+
+  test('opens TSV, JSON and NDJSON files', async ({ page }) => {
+    for (const [name, expected, cell] of [
+      ['sample.tsv', '3', 'Alice'],
+      ['sample.json', '3', 'Alice'],
+      ['sample.ndjson', '3', 'Bob'],
+    ] as const) {
+      await openFixture(page, name)
+      await expect(page.locator('.viewer-file-title')).toContainText(name)
+      await expect(page.locator('.file-facts')).toContainText('3')
+      await page.getByRole('tab', { name: 'Data' }).click()
+      await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+      await expect(page.locator('.data-grid-viewport')).toContainText(cell)
+      await expect(page.locator('.data-grid-row')).toHaveCount(Number(expected))
+    }
+  })
+
+  test('opens an Excel workbook and switches worksheets', async ({ page }) => {
+    await openFixture(page, 'sample.xlsx')
+    const picker = page.locator('.table-picker select')
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('option')).toHaveCount(2)
+    await expect(picker).toHaveValue('Orders')
+    await expect(page.locator('.notice-warning')).toContainText(/worksheet/i)
+
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('Alice')
+
+    await picker.selectOption('Summary & Totals')
+    await expect(picker).toHaveValue('Summary & Totals')
+    await expect(page.locator('.data-grid-row')).toHaveCount(1, { timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('alpha')
+    await expect(page.locator('.data-grid-viewport')).toContainText('42')
+
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await page.locator('#sql-editor').fill('SELECT COUNT(*) AS n FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('1', { timeout: 20_000 })
+  })
+
+  test('opens SQLite read-only, switches tables/views and exports results', async ({ page }) => {
+    await openFixture(page, 'sample.sqlite')
+    const picker = page.locator('.table-picker select')
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('option')).toHaveCount(3)
+    await expect(picker).toHaveValue('orders')
+    await expect(page.locator('.notice-warning')).toContainText(/SQLite/i)
+
+    await picker.selectOption('users')
+    await expect(picker).toHaveValue('users')
+    await expect(page.locator('.file-facts')).toContainText('3')
+
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('Alice')
+
+    await page.getByRole('tab', { name: 'Schema' }).click()
+    const schemaPanel = page.locator('#panel-schema')
+    await expect(schemaPanel).toContainText('TEXT')
+    await expect(schemaPanel).toContainText('REAL')
+
+    await picker.selectOption('active_users')
+    await expect(picker).toHaveValue('active_users')
+
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await expect(page.locator('#sql-editor')).toBeVisible({ timeout: 30_000 })
+    await page.locator('#sql-editor').fill('SELECT name, score FROM dataset ORDER BY id;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status')).toContainText('2 rows', { timeout: 20_000 })
+    await expect(page.locator('.query-result')).toContainText('Alice')
+    await expect(page.locator('.query-result')).toContainText('Carol')
+
+    const csvDownload = page.waitForEvent('download')
+    await page.locator('.query-result').getByRole('button', { name: /^CSV$/ }).click()
+    const csv = await readFile((await (await csvDownload).path())!, 'utf8')
+    expect(csv).toContain('name,score')
+    expect(csv).toContain('Alice,10.5')
+
+    const parquetDownload = page.waitForEvent('download')
+    await page.locator('.query-result').getByRole('button', { name: /^Parquet$/ }).click()
+    const parquet = await readFile((await (await parquetDownload).path())!)
+    expect(parquet.subarray(0, 4).toString('ascii')).toBe('PAR1')
+    expect(parquet.length).toBeGreaterThan(100)
+
+    await page.locator('#sql-editor').fill('PRAGMA table_info(dataset);')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status')).toContainText('3 rows', { timeout: 20_000 })
+    await expect(page.locator('.query-result')).toContainText('TEXT')
+
+    await page.locator('#sql-editor').fill('DELETE FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status .inline-error')).toContainText(/read-only/i, {
+      timeout: 20_000,
+    })
+
+    await page.locator('#sql-editor').fill('SELECT * FROM missing_table;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status .inline-error')).toContainText(/missing_table/i, {
+      timeout: 20_000,
+    })
+
+    await page.locator('#sql-editor').fill(
+      'WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 100000000) SELECT COUNT(*) FROM cnt;',
+    )
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await page.getByRole('button', { name: /^Cancel$/ }).click()
+    await expect(page.locator('.query-status')).toContainText('Query cancelled', {
+      timeout: 20_000,
+    })
+    await page.locator('#sql-editor').fill('SELECT COUNT(*) AS n FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-status')).toContainText('1 row', { timeout: 20_000 })
+    await expect(page.locator('.query-result')).toContainText('2')
+  })
+
+  test('opens DuckDB databases read-only and switches tables/views', async ({ page }) => {
+    await openFixture(page, 'sample.duckdb')
+    const picker = page.locator('.table-picker select')
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('option')).toHaveCount(3)
+    await expect(page.locator('.notice-warning')).toContainText(/DuckDB/i)
+
+    await picker.selectOption({ label: 'products' })
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('widget')
+
+    await picker.selectOption({ label: 'cheap (view)' })
+    await expect(page.locator('.data-grid-row')).toHaveCount(2, { timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('sprocket')
+    await expect(page.locator('.data-grid-viewport')).not.toContainText('gadget')
+
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await page.locator('#sql-editor').fill('SELECT COUNT(*) AS n FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('2', { timeout: 20_000 })
+  })
+
+  test('passes automated WCAG A/AA checks on tabular views', async ({ page }) => {
+    await openFixture(page, 'sample.sqlite')
+    const scan = async (label: string) => {
+      const result = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+      expect(result.violations, label).toEqual([])
+    }
+    await scan('sqlite-overview')
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await scan('sqlite-data')
+    await page.getByRole('tab', { name: 'Schema' }).click()
+    await scan('sqlite-schema')
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await scan('sqlite-sql')
+    await page.getByRole('tab', { name: 'Diagnostics' }).click()
+    await scan('sqlite-diagnostics')
+  })
+})
+
 test.describe('Google Drive integration (mocked API)', () => {
   let mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined; url: string }>
   let metadataRequests: string[]
@@ -369,5 +584,136 @@ test.describe('Google Drive integration (mocked API)', () => {
     await page.goto('/open?state=not-json')
     await expect(page.getByRole('heading', { name: /cannot be opened/i })).toBeVisible()
     await expect(page.getByText(/could not be read/i)).toBeVisible()
+  })
+})
+
+test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
+  const CSV_FIXTURE = new URL('../fixtures/sample.csv', import.meta.url).pathname
+
+  test('requires explicit full-download consent before opening a Drive CSV', async ({ page }) => {
+    const fixture = await readFile(CSV_FIXTURE)
+    const origin = 'http://127.0.0.1:4173'
+    const mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined }> = []
+    let metadataRequests = 0
+    await page.addInitScript(({ firstToken }) => {
+      ;(window as unknown as { google: unknown }).google = {
+        accounts: {
+          oauth2: {
+            initTokenClient: (config: {
+              callback: (response: Record<string, unknown>) => void
+            }) => ({
+              requestAccessToken: () =>
+                config.callback({
+                  access_token: firstToken,
+                  expires_in: 3600,
+                  scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install',
+                }),
+            }),
+            hasGrantedAllScopes: () => true,
+            revoke: (_token: string, callback: (value: { successful: boolean }) => void) =>
+              callback({ successful: true }),
+          },
+        },
+      }
+    }, { firstToken: TOKEN })
+
+    await page.route('https://www.googleapis.com/**', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const cors = {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'authorization,range,x-goog-drive-resource-keys',
+        'Access-Control-Expose-Headers': 'Content-Range, ETag, Content-Length',
+        Vary: 'Origin',
+      }
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: cors })
+        return
+      }
+      if (url.searchParams.get('alt') === 'media') {
+        const rangeHeader = request.headers()['range']
+        const match = rangeHeader ? /^bytes=(\d+)-(\d+)$/.exec(rangeHeader) : null
+        if (!match) {
+          await route.fulfill({ status: 400, headers: cors, body: 'missing range' })
+          return
+        }
+        const start = Number(match[1])
+        const end = Math.min(Number(match[2]), fixture.length - 1)
+        mediaRequests.push({
+          range: rangeHeader,
+          authorization: request.headers()['authorization'],
+          resourceKey: request.headers()['x-goog-drive-resource-keys'],
+        })
+        await route.fulfill({
+          status: 206,
+          headers: {
+            ...cors,
+            'Content-Type': 'text/csv',
+            'Content-Range': `bytes ${start}-${end}/${fixture.length}`,
+            'Content-Length': String(end - start + 1),
+            ETag: '"e2e-csv-v1"',
+          },
+          body: fixture.subarray(start, end + 1),
+        })
+        return
+      }
+      metadataRequests += 1
+      expect(request.headers()['authorization']).toBe(`Bearer ${TOKEN}`)
+      await route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: DRIVE_FILE_ID,
+          name: 'drive-sample.csv',
+          mimeType: 'text/csv',
+          size: String(fixture.length),
+          version: '1',
+          md5Checksum: '0'.repeat(32),
+          modifiedTime: '2026-12-17T00:00:00.000Z',
+          trashed: false,
+          capabilities: { canDownload: true },
+        }),
+      })
+    })
+
+    const state = encodeURIComponent(
+      JSON.stringify({
+        ids: [DRIVE_FILE_ID],
+        action: 'open',
+        userId: 'e2e-user',
+        resourceKeys: { [DRIVE_FILE_ID]: 'resource_key_csv' },
+      }),
+    )
+    await page.goto(`/open?state=${state}`)
+    await page.getByRole('button', { name: 'Connect Google Drive' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Download this CSV file to open it' }),
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Explicit full download')).toBeVisible()
+    expect(metadataRequests).toBeGreaterThan(0)
+    expect(mediaRequests).toHaveLength(0)
+
+    await page.getByRole('button', { name: 'Download and open in this tab' }).click()
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await expect(page.locator('.viewer-file-title')).toContainText('drive-sample.csv')
+    await expect(page.getByText(/Non-Parquet Drive files are downloaded in full/i)).toBeVisible()
+    expect(mediaRequests.length).toBeGreaterThan(0)
+    for (const request of mediaRequests) {
+      expect(request.authorization).toBe(`Bearer ${TOKEN}`)
+      expect(request.resourceKey).toBe(`${DRIVE_FILE_ID}/resource_key_csv`)
+    }
+
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('Alice')
+    const storage = await page.evaluate(() => ({
+      local: { ...localStorage },
+      session: { ...sessionStorage },
+      cookies: document.cookie,
+    }))
+    expect(JSON.stringify(storage)).not.toContain(TOKEN)
   })
 })

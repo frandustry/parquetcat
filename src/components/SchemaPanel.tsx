@@ -1,9 +1,76 @@
 import type { CSSProperties } from 'react'
 import type { ColumnInfo, DatasetInfo, SchemaNode } from '../engines/parquet/types.js'
+import type { TabularDatasetInfo } from '../engines/tabular/types.js'
+import { isTabularInfo, type AnyDatasetInfo } from '../dataset/types.js'
 import { AlertIcon } from '../components/Icons.js'
 import { formatByteValue, formatCount } from '../utils/format.js'
 
-export function SchemaPanel({ info }: { info: DatasetInfo }) {
+export function SchemaPanel({ info }: { info: AnyDatasetInfo }) {
+  return isTabularInfo(info) ? <TabularSchema info={info} /> : <ParquetSchema info={info} />
+}
+
+function TabularSchema({ info }: { info: TabularDatasetInfo }) {
+  return (
+    <div className="panel-stack">
+      <section className="panel-intro">
+        <div>
+          <p className="eyebrow">Declared and inferred column types</p>
+          <h2>Schema</h2>
+          <p className="muted">
+            {info.engine === 'sqlite'
+              ? 'Column types come from the SQLite schema. SQLite uses type affinity, so a column may contain values that do not match its declared type.'
+              : `Column names and types are described by DuckDB for ${info.activeTable?.label ?? 'the active table'}. They are inferred from the file or declared by the database.`}
+          </p>
+        </div>
+        <span className="source-badge">
+          {info.topLevelColumnCount} columns
+        </span>
+      </section>
+
+      {info.warnings.length > 0 && (
+        <div className="notice notice-warning compact">
+          <AlertIcon width={15} height={15} />
+          <div>
+            {info.warnings.map(warning => (
+              <p key={warning}>{warning}</p>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Column</th>
+              <th scope="col">Type</th>
+              <th scope="col">Nullable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {info.columns.map((column, index) => (
+              <tr key={`${column.name}-${index}`}>
+                <td className="mono">{index}</td>
+                <td className="mono">{column.name}</td>
+                <td className="mono">{column.type}</td>
+                <td>{column.nullable ? 'Yes' : 'No'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="small muted">
+        {info.engine === 'sqlite'
+          ? 'SQLite is opened read-only. No writes are issued, and PRAGMA query_only is enabled for queries.'
+          : 'DuckDB reads the file with a fixed set of vendored extensions from this origin. No type inference or query accesses the network.'}
+      </p>
+    </div>
+  )
+}
+
+function ParquetSchema({ info }: { info: DatasetInfo }) {
   const columnByName = new Map(info.columns.map(column => [column.name, column]))
   return (
     <div className="panel-stack">

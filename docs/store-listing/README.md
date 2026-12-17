@@ -13,21 +13,24 @@ the product owner's approval.
 
 ### Short description (200 character limit)
 
-Local-first Apache Parquet viewer and SQL workspace. Inspect metadata, preview selected byte ranges and query files with DuckDB-Wasm — directly in your browser.
+Local-first Parquet, CSV, JSON, Excel, SQLite and DuckDB viewer and SQL workspace. Inspect schemas, preview data and query locally in your browser.
 
 ### Detailed description
 
-ParquetCat is a local-first Apache Parquet viewer and SQL workspace that runs in your browser.
+ParquetCat is a local-first Parquet-first tabular viewer and SQL workspace that runs in your browser.
 
-Open a .parquet file from your device, or directly from Google Drive using Drive's "Open with" menu. ParquetCat reads the Parquet footer first, fetches only the byte ranges needed for the selected rows and columns, and displays metadata, schemas, statistics, previews and SQL results in the browser tab.
+Open a Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite or DuckDB file from your device, or from Google Drive using Drive's "Open with" menu. For Parquet, ParquetCat reads the footer first and fetches only the byte ranges needed for the selected rows and columns. Other supported formats are processed locally with DuckDB-Wasm or sql.js. Metadata, schemas, previews and SQL results stay in the browser tab.
 
 Features:
-- Footer-first metadata: file size, row count, schema, row groups, codecs, encodings, statistics, creator and format version.
+- Parquet footer metadata: file size, row count, schema, row groups, codecs, encodings, statistics, creator and format version.
+- Tabular previews, schemas and table/worksheet switching for CSV, TSV, JSON, NDJSON, Excel, SQLite and DuckDB.
+- SQLite is opened read-only; DuckDB databases are attached read-only.
 - Bounded, virtualized data preview with column selection and pagination.
 - Support for nested structs and lists, nullable values, timestamps, binary values and exact INT64 rendering.
-- SQL powered by DuckDB-Wasm in a Web Worker, with bounded result sets and CSV, JSON and Parquet exports.
+- SQL powered by DuckDB-Wasm or sql.js in a Web Worker, with bounded result sets and CSV, JSON and Parquet exports.
 - Google Drive integration through the official Drive UI "Open with" flow. Drive access is read-only and uses two non-sensitive scopes: drive.file to read files opened with ParquetCat, and drive.install to add ParquetCat to Drive's Open with menu (drive.install grants no file access).
 - No account is required for local files. Dataset bytes are processed locally and are not uploaded to ParquetCat.
+- Non-Parquet files from Google Drive require an explicit full-download consent under a configured size cap; Parquet uses byte-range previews.
 - OAuth access tokens are held in memory only and are never persisted.
 - Open-source software licensed under AGPL-3.0.
 
@@ -72,16 +75,11 @@ Screenshots (1280 x 800, PNG, full bleed, no browser chrome):
 6. ![Local file overview](screenshot-overview-1280x800.png)
    `screenshot-overview-1280x800.png` — footer-first metadata overview
 
-## Before submitting
+## Before updating the listing
 
-- Add `https://www.googleapis.com/auth/drive.install` alongside `drive.file`
-  in both the OAuth consent screen Data Access page and Marketplace SDK App
-  Configuration.
-- Verify ownership of `https://parquetcat.frandustry.com` in Google Search
-  Console if Google requests Open URL ownership verification.
-- Deploy the build that requests both Drive scopes, then authorize Google Drive
-  once on the live site so the grant includes `drive.install`.
+- Update Drive UI Integration extensions and MIME types for the new formats
+  (see `docs/google-drive-setup.md`); do not add `application/octet-stream`.
 - Confirm the live privacy policy, terms and support pages match the deployed
-  app and analytics configuration.
-- Submit only with explicit owner approval; public listings go through Google
-  review.
+  multi-format app and analytics configuration.
+- Marketplace listing edits may require Google review; update only with owner
+  approval.

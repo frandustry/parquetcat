@@ -7,18 +7,21 @@ the project repository, not in a public issue.
 
 ## Assets to protect
 
-1. **Dataset bytes and derived data** (schema, previews, query results).
+1. **Dataset bytes and derived data** (schema, previews, query results) for
+   Parquet, CSV, TSV, JSON, NDJSON, Excel, SQLite and DuckDB files.
 2. **Google OAuth access tokens** and file identifiers/resource keys.
-3. The **user's Google Drive account** from unintended writes or broad access.
-4. The **integrity of static application assets**, especially DuckDB Wasm and
-   its extensions.
+3. The **user's Google Drive account** and local/database files from unintended
+   writes or broad access.
+4. The **integrity of static application assets**, especially DuckDB Wasm, its
+   extensions and sql.js Wasm.
 5. The user's browser from parser/decompressor vulnerabilities.
 
 ## Trust boundaries
 
-- **Untrusted:** Parquet files, footer metadata, statistics, key-value metadata,
-  cell values, the URL-encoded Drive `state` parameter, HTTP responses, and
-  third-party extension/Wasm assets at build time.
+- **Untrusted:** Every opened file (Parquet, CSV, TSV, JSON, NDJSON, Excel,
+  SQLite, DuckDB), all file metadata/content, SQL input, the URL-encoded Drive
+  `state` parameter, HTTP responses, and third-party extension/Wasm assets at
+  build time.
 - **Partially trusted:** Google Drive metadata. It is validated but remains
   remote data.
 - **Trusted:** the application code, bundled dependencies, pinned extension bytes,
@@ -31,9 +34,11 @@ the project repository, not in a public issue.
 
 | Data | Where it goes | Persisted? |
 |---|---|---|
-| Local file bytes | Browser only; local Blob reads | No |
-| Drive file bytes | Browser ⇄ Google Drive API | No |
-| Parquet metadata/previews | Browser memory | No |
+| Local file bytes | Browser only; local Blob/File reads | No |
+| Drive Parquet file bytes | Browser ⇄ Google Drive API (byte ranges) | No |
+| Drive non-Parquet snapshot | Browser ⇄ Google Drive API (full download after explicit consent, capped) | No; tab memory only |
+| Tabular previews/schema | Browser memory (DuckDB-Wasm/sql.js workers) | No |
+| Local SQLite snapshot | Browser tab memory only (sql.js worker; capped) | No |
 | Query results | Browser memory, optional local download | No (except explicit download) |
 | OAuth access token | Memory → Authorization header to Google | No |
 | Refresh token | Never exists in the browser token flow | No |
@@ -96,8 +101,11 @@ trade-off is deliberate and documented.
   a 200 carrying a whole file in response to a partial request.
 - ETag consistency is best-effort because Drive may omit or vary it.
 - Drive shortcuts, Workspace exports and Picker browsing are unsupported.
-- Files in trash, non-Parquet files and downloads disabled by the owner are
+- Files in trash, unsupported file types and downloads disabled by the owner are
   rejected before media reads.
+- Non-Parquet Drive files require explicit full-download consent and are refused
+  above the configured snapshot cap (default 128 MiB). They are downloaded in
+  bounded range chunks; no silent whole-file download occurs.
 - Live Drive OAuth/CORS/resource-key behaviour must be verified with a real
   account before claiming production readiness.
 
@@ -125,24 +133,53 @@ precision limits in preview. Decompression bombs smaller than the selected-chunk
 cap can still consume meaningful memory; the total preview and request budgets
 limit the blast radius.
 
+## Tabular format controls
+
+- Format detection validates the extension and, for local `.db` and unknown
+  extensions, checks magic bytes. Legacy `.xls`/`.xlsb` is rejected explicitly.
+- CSV/TSV/JSON/NDJSON/XLSX are read by DuckDB-Wasm using pinned signed
+  extensions. Autoinstall/autoload and HTTP filesystem are disabled, and external
+  URL literals in SQL are rejected. Types are inferred and warnings are shown.
+- DuckDB database files are attached `READ_ONLY` as alias `source_db`; only
+  tables/views are listed and SQL is still wrapped as read-only. Storage version
+  compatibility is limited to DuckDB 1.4.3 and newer files fail closed.
+- Excel `.xlsx` worksheet names are parsed with fflate from `workbook.xml` only;
+  the file is not rendered as HTML. Cell contents remain text-only.
+- SQLite is opened in a dedicated sql.js Web Worker with `PRAGMA query_only = ON`
+  and `PRAGMA trusted_schema = OFF`. The worker only accepts one statement at a
+  time; SQLite SQL validation restricts queries to SELECT/WITH/VALUES, EXPLAIN
+  and non-assigning PRAGMA. Writes are rejected and are also blocked by
+  `query_only`. Cancelling terminates the worker; the retained in-memory snapshot
+  is used only to spawn a fresh worker for the next request and is discarded when
+  the dataset closes.
+- Local SQLite files and Excel worksheet-metadata scans are capped (default
+  128 MiB); non-Parquet Drive snapshots use the Drive snapshot cap. Exceeding a
+  cap produces a controlled error.
+- Known type caveats are disclosed in the UI: CSV/JSON/Excel types are inferred;
+  SQLite integers become JavaScript numbers and may lose precision above ±2^53.
+
 ## SQL security
 
-- DuckDB-Wasm runs in a Web Worker with no access to OAuth tokens (tokens are on
-  the main thread).
-- Only read-only statements are accepted. SELECT/WITH/FROM/SUMMARIZE is wrapped
-  in `SELECT * FROM (<query>) LIMIT N+1`, preventing DDL/DML and bounding
+- DuckDB-Wasm and sql.js run in Web Workers with no access to OAuth tokens
+  (tokens are on the main thread and are never posted to workers).
+- DuckDB SQL accepts only read-only statements. SELECT/WITH/FROM/SUMMARIZE is
+  wrapped in `SELECT * FROM (<query>) LIMIT N+1`, preventing DDL/DML and bounding
   materialization. DESCRIBE/SHOW/EXPLAIN are metadata-only; EXPLAIN ANALYZE is
-  rejected.
+  rejected. SQLite SQL uses its own analyzer for SELECT/WITH/VALUES, EXPLAIN and
+  non-assigning PRAGMA, with `query_only` as defence-in-depth.
 - Multiple statements and semicolons outside quoted text are rejected by a
   quote/comment-aware scanner.
 - SQL containing `http://`, `https://`, `s3://`, `gs://` or `azure://` literals
   is rejected.
 - DuckDB's autoinstall/autoload is disabled; the HTTP filesystem is disabled; the
-  Content Security Policy blocks unlisted network origins. Pinned Parquet and
-  JSON extensions are loaded only from the app's same-origin repository.
+  Content Security Policy blocks unlisted network origins. Pinned Parquet, JSON
+  and Excel extensions are loaded only from the app's same-origin repository.
+- SQLite has no file/network extensions enabled; the database is memory-only in
+  the worker and os/file access is not exposed to SQL.
 - Results are bounded by rows (5,000), columns (500) and approximate text bytes
   (32 MiB); exports re-run the bounded query and are dropped from the virtual FS
-  afterwards.
+  afterwards. SQLite exports re-run the bounded query and serialize CSV/JSON/Parquet
+  locally.
 - Query history stores SQL text only, not results or credentials.
 
 Residual risk: SQL is user-controlled. A malicious user can attempt resource
@@ -171,11 +208,11 @@ are defence-in-depth.
   `Cross-Origin-Resource-Policy: same-origin`, restrictive Permissions-Policy.
 - COOP remains compatible with GIS popups. The threaded DuckDB bundle and
   SharedArrayBuffer are not used, so COEP is not required.
-- All runtime assets, including Wasm parts and DuckDB extensions, are served from
-  the app origin. Google Identity Services is loaded from Google's required
-  origin. Consent-gated analytics is handled by Cloudflare Zaraz's same-origin
-  loader and Google Analytics 4 via Cloudflare's edge; no GA script is loaded
-  directly by the app.
+- All runtime assets, including DuckDB Wasm parts, DuckDB extensions, sql.js Wasm
+  and worker scripts, are served from the app origin. Google Identity Services
+  is loaded from Google's required origin. Consent-gated analytics is handled by
+  Cloudflare Zaraz's same-origin loader and Google Analytics 4 via Cloudflare's
+  edge; no GA script is loaded directly by the app.
 - DuckDB Wasm parts are assembled into a revokeable Blob URL. Extension binaries
   are SHA-256 pinned and verified at build time; they are also signed by DuckDB,
   and signature verification remains enabled.
@@ -200,8 +237,10 @@ are defence-in-depth.
 
 - Exact dependency versions and a committed `package-lock.json`.
 - DuckDB-Wasm 1.32.0 is pinned; parts are generated from the pinned package.
-- Vendored Parquet/JSON extensions are pinned by version and SHA-256; the build
-  fails if the bytes or package version change without updating the pins.
+- Vendored Parquet/JSON/Excel DuckDB extensions are pinned by version and
+  SHA-256; the build fails if the bytes or package version change without
+  updating the pins. sql.js and fflate versions are pinned in the lockfile and
+  their Wasm/JS assets are bundled same-origin.
 - No runtime installations from npm or extension CDNs.
 - Google Identity Services cannot be self-hosted (Google requirement). Cloudflare
   Zaraz and Google Analytics 4 are configured at the edge; their scripts and
@@ -211,7 +250,9 @@ are defence-in-depth.
 ## Browser and hosting limitations
 
 - Metadata, previews and SQL are memory-bound. Very large previews are rejected.
-- Drive SQL is a full, capped snapshot, not a range query.
+- Drive SQL is a full, capped snapshot, not a range query. Non-Parquet local
+  formats other than streamed Parquet are processed from a file handle or a
+  memory snapshot; SQLite requires a full in-memory copy and is capped.
 - Browser CORS controls which response headers are visible; see above.
 - Hosting logs are the host's responsibility; disclose them in the deployment's
   privacy notice. Cloudflare Workers Static Assets is the reference host.

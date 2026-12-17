@@ -1,47 +1,50 @@
 import * as duckdb from '@duckdb/duckdb-wasm'
-import type { Field } from 'apache-arrow'
+import { Type, type Field } from 'apache-arrow'
 import ehWorkerUrl from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'
 import { loadDuckDbWasm } from './assets.js'
-import type { Cell } from '../parquet/types.js'
+import type { Cell, PreviewColumnType, PreviewRequest, PreviewResult } from '../parquet/types.js'
+import type { DatasetTable, TabularColumn, TabularFormat } from '../tabular/types.js'
+import type {
+  ExportFormat,
+  SqlColumn,
+  SqlExecutionEngine,
+  SqlQueryOptions,
+  SqlResult,
+} from '../sql/types.js'
 import { StorageError } from '../../storage/types.js'
-import {
-  analyzeSql,
-  buildBoundedQuery,
-  buildExportQuery,
-  SqlValidationError,
-  type AnalyzedSql,
-} from './sql.js'
+import { analyzeSql, buildBoundedQuery, buildExportQuery, SqlValidationError } from './sql.js'
 import { formatSqlCell, sqlColumnType } from './format.js'
 
 const MAX_SQL_RESULT_ROWS = 5000
 const MAX_SQL_RESULT_COLUMNS = 500
 const MAX_SQL_RESULT_TEXT_BYTES = 32 * 1024 * 1024
+const MAX_PREVIEW_ROWS = 500
+const MAX_PREVIEW_COLUMNS = 500
 const DUCKDB_RUNTIME_VERSION = 'v1.4.3'
 
-export interface SqlColumn {
-  name: string
-  key: string
-  type: string
-  nullable: boolean
+export type DuckDbExtension = 'parquet' | 'json' | 'excel'
+const DEFAULT_EXTENSIONS: readonly DuckDbExtension[] = ['parquet', 'json']
+const EXTENSION_FILES: Record<DuckDbExtension, string> = {
+  parquet: 'parquet.duckdb_extension.wasm',
+  json: 'json.duckdb_extension.wasm',
+  excel: 'excel.duckdb_extension.wasm',
 }
 
-export interface SqlResult {
-  columns: SqlColumn[]
-  rows: Record<string, Cell>[]
-  rowCount: number
-  truncated: boolean
-  durationMs: number
-  mode: AnalyzedSql['mode']
+interface TabularSourceState {
+  format: TabularFormat
+  path: string
+  tables: DatasetTable[]
+  active: DatasetTable | null
+  attachedAlias: string | null
 }
 
-export interface SqlQueryOptions {
-  limit: number
-  signal?: AbortSignal
+export interface TabularLoadOptions {
+  format: TabularFormat
+  /** Sheet names for .xlsx workbooks, in workbook order. */
+  sheetNames?: string[]
 }
 
-export type ExportFormat = 'csv' | 'json' | 'parquet'
-
-export class DuckDbEngine {
+export class DuckDbEngine implements SqlExecutionEngine {
   private db: duckdb.AsyncDuckDB | null = null
   private connection: duckdb.AsyncDuckDBConnection | null = null
   private initPromise: Promise<void> | null = null
@@ -50,21 +53,32 @@ export class DuckDbEngine {
   private runtimeVersion: string | null = null
   private closed = false
   private activeReader: { cancel: () => Promise<void> } | null = null
+  private loadedExtensions = new Set<DuckDbExtension>()
+  private tabular: TabularSourceState | null = null
 
-  async initialize(): Promise<void> {
+  async initialize(extensions: readonly DuckDbExtension[] = DEFAULT_EXTENSIONS): Promise<void> {
     if (this.closed) throw new Error('The SQL engine has been closed.')
-    if (this.connection) return
-    if (this.initPromise) return this.initPromise
-    this.initPromise = this.initializeInternal()
+    if (this.connection) {
+      await this.ensureExtensions(extensions)
+      return
+    }
+    if (this.initPromise) {
+      await this.initPromise
+      if (this.closed) throw new Error('The SQL engine has been closed.')
+      await this.ensureExtensions(extensions)
+      return
+    }
+    this.initPromise = this.initializeInternal(extensions)
     try {
       await this.initPromise
     } catch (error) {
       this.initPromise = null
       throw error
     }
+    await this.ensureExtensions(extensions)
   }
 
-  private async initializeInternal(): Promise<void> {
+  private async initializeInternal(extensions: readonly DuckDbExtension[]): Promise<void> {
     if (typeof Worker === 'undefined') {
       throw new Error('DuckDB-Wasm requires a browser with Web Workers.')
     }
@@ -107,7 +121,7 @@ export class DuckDbEngine {
           ' SET autoload_known_extensions = false;' +
           " SET disabled_filesystems = 'HTTPFileSystem';",
       )
-      await this.loadParquetExtension(connection)
+      await this.loadExtensions(connection, extensions)
       if (this.closed) {
         throw new Error('The SQL engine was closed during initialization.')
       }
@@ -123,23 +137,35 @@ export class DuckDbEngine {
   }
 
   /**
-   * Load the official, signed wasm_eh Parquet extension from this origin.
-   * The static deployment mirrors DuckDB's extension repository layout under
+   * Load official, signed wasm_eh extensions from this origin. The static
+   * deployment mirrors DuckDB's extension repository layout under
    * /extension-repository, so no extension CDN or auto-install is required.
    */
-  private async loadParquetExtension(
+  private async loadExtensions(
     connection: duckdb.AsyncDuckDBConnection,
+    extensions: readonly DuckDbExtension[],
   ): Promise<void> {
+    const missing = extensions.filter(extension => !this.loadedExtensions.has(extension))
+    if (missing.length === 0) return
     const base = new URL(import.meta.env.BASE_URL, window.location.origin)
     const repository = new URL('extension-repository', base)
     if (repository.origin !== window.location.origin || repository.href.includes("'")) {
       throw new Error('The extension repository must be same-origin.')
     }
     const repositoryUrl = repository.toString().replace(/\/$/, '')
-    await connection.query(
-      `SET custom_extension_repository = '${repositoryUrl}';` +
-        ` LOAD parquet; LOAD json;`,
-    )
+    const statements: string[] = [`SET custom_extension_repository = '${repositoryUrl}';`]
+    for (const extension of missing) {
+      if (!(extension in EXTENSION_FILES)) {
+        throw new Error(`Unsupported DuckDB extension: ${String(extension)}`)
+      }
+      statements.push(`LOAD ${extension};`)
+    }
+    await connection.query(statements.join(' '))
+    for (const extension of missing) this.loadedExtensions.add(extension)
+  }
+
+  private async ensureExtensions(extensions: readonly DuckDbExtension[]): Promise<void> {
+    await this.loadExtensions(this.requireConnection(), extensions)
   }
 
 
@@ -194,6 +220,255 @@ export class DuckDbEngine {
     this.datasetReady = true
   }
 
+  /** Load a non-Parquet local file for viewing and SQL. */
+  async loadTabularLocalFile(file: File, options: TabularLoadOptions): Promise<DatasetTable[]> {
+    await this.clearDataset()
+    await this.initialize(extensionsForFormat(options.format))
+    const db = this.requireDb()
+    const path = `parquetcat-${crypto.randomUUID()}.${tabularExtension(options.format)}`
+    await db.registerFileHandle(path, file, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true)
+    this.registeredFile = path
+    return this.setupTabularSource(path, options)
+  }
+
+  /**
+   * Register a full imported snapshot (for Drive files or local SQLite bytes)
+   * and prepare a table view. Caller has checked the snapshot cap.
+   */
+  async loadTabularSnapshot(
+    bytes: Uint8Array,
+    options: TabularLoadOptions,
+  ): Promise<DatasetTable[]> {
+    await this.clearDataset()
+    await this.initialize(extensionsForFormat(options.format))
+    const db = this.requireDb()
+    const path = `parquetcat-${crypto.randomUUID()}.${tabularExtension(options.format)}`
+    const exact = new Uint8Array(bytes.byteLength)
+    exact.set(bytes)
+    await db.registerFileBuffer(path, exact)
+    this.registeredFile = path
+    return this.setupTabularSource(path, options)
+  }
+
+  private async setupTabularSource(
+    path: string,
+    options: TabularLoadOptions,
+  ): Promise<DatasetTable[]> {
+    const connection = this.requireConnection()
+    const escapedPath = sqlString(path)
+    let tables: DatasetTable[]
+    let attachedAlias: string | null = null
+    if (options.format === 'duckdb') {
+      attachedAlias = 'source_db'
+      await connection.query(`ATTACH '${escapedPath}' AS ${attachedAlias} (READ_ONLY)`)
+      tables = await this.listAttachedDuckDbTables(connection, attachedAlias)
+      if (tables.length === 0) {
+        throw new Error('This DuckDB database does not contain any user tables or views.')
+      }
+    } else if (options.format === 'xlsx') {
+      const sheets = options.sheetNames?.filter(Boolean) ?? []
+      if (sheets.length === 0) {
+        throw new Error('No worksheets were found in this Excel workbook.')
+      }
+      tables = sheets.map(sheet => ({
+        id: sheet,
+        name: sheet,
+        label: sheet,
+        kind: 'sheet' as const,
+      }))
+    } else {
+      const label =
+        options.format === 'csv'
+          ? 'CSV data'
+          : options.format === 'tsv'
+            ? 'TSV data'
+            : options.format === 'json'
+              ? 'JSON data'
+              : 'NDJSON data'
+      tables = [{ id: 'data', name: 'data', label, kind: 'file' }]
+    }
+
+    this.tabular = {
+      format: options.format,
+      path,
+      tables,
+      active: null,
+      attachedAlias,
+    }
+    await this.selectTabularTable(tables[0]!.id)
+    return tables
+  }
+
+  private async listAttachedDuckDbTables(
+    connection: duckdb.AsyncDuckDBConnection,
+    alias: string,
+  ): Promise<DatasetTable[]> {
+    const tableResult = await connection.query(
+      `SELECT schema_name, table_name FROM duckdb_tables() ` +
+        `WHERE database_name = '${sqlString(alias)}' AND NOT internal ` +
+        `ORDER BY schema_name, table_name`,
+    )
+    const viewResult = await connection.query(
+      `SELECT schema_name, view_name FROM duckdb_views() ` +
+        `WHERE database_name = '${sqlString(alias)}' AND NOT internal ` +
+        `AND temporary = false ORDER BY schema_name, view_name`,
+    )
+    const tables: DatasetTable[] = []
+    for (const row of tableResult.toArray()) {
+      const schema = stringCell(row, 'schema_name') ?? 'main'
+      const name = stringCell(row, 'table_name')
+      if (!name) continue
+      tables.push({
+        id: `${schema}.${name}`,
+        name,
+        label: schema === 'main' ? name : `${schema}.${name}`,
+        kind: 'table',
+        schema,
+      })
+    }
+    for (const row of viewResult.toArray()) {
+      const schema = stringCell(row, 'schema_name') ?? 'main'
+      const name = stringCell(row, 'view_name')
+      if (!name) continue
+      tables.push({
+        id: `${schema}.${name}`,
+        name,
+        label: schema === 'main' ? name : `${schema}.${name}`,
+        kind: 'view',
+        schema,
+      })
+    }
+    return tables
+  }
+
+  getTabularTables(): DatasetTable[] {
+    return this.tabular?.tables ?? []
+  }
+
+  getActiveTabularTable(): DatasetTable | null {
+    return this.tabular?.active ?? null
+  }
+
+  async selectTabularTable(tableId: string): Promise<void> {
+    const state = this.tabular
+    if (!state) throw new Error('No tabular source is loaded.')
+    const table = state.tables.find(candidate => candidate.id === tableId)
+    if (!table) throw new Error('The selected table is not available.')
+    const connection = this.requireConnection()
+    const path = sqlString(state.path)
+    let selectFrom: string
+    if (state.format === 'duckdb') {
+      const alias = state.attachedAlias ?? 'source_db'
+      selectFrom = `${quoteIdent(alias)}.${quoteIdent(table.schema ?? 'main')}.${quoteIdent(table.name)}`
+    } else if (state.format === 'xlsx') {
+      selectFrom = `read_xlsx('${path}', sheet = '${sqlString(table.name)}')`
+    } else if (state.format === 'csv') {
+      selectFrom = `read_csv_auto('${path}')`
+    } else if (state.format === 'tsv') {
+      selectFrom = `read_csv_auto('${path}', delim='\\t')`
+    } else {
+      selectFrom = `read_json_auto('${path}')`
+    }
+    await connection.query(`CREATE OR REPLACE VIEW dataset AS SELECT * FROM ${selectFrom}`)
+    state.active = table
+    this.datasetReady = true
+  }
+
+  async describeActiveTable(): Promise<TabularColumn[]> {
+    const connection = this.requireConnection()
+    const result = await connection.query('DESCRIBE SELECT * FROM dataset')
+    const columns: TabularColumn[] = []
+    for (const row of result.toArray()) {
+      const name = stringCell(row, 'column_name')
+      if (!name) continue
+      columns.push({
+        name,
+        type: stringCell(row, 'column_type') ?? 'ANY',
+        nullable: stringCell(row, 'null') !== 'NO',
+      })
+    }
+    return columns
+  }
+
+  async countActiveRows(): Promise<bigint> {
+    const connection = this.requireConnection()
+    const result = await connection.query('SELECT COUNT(*) AS count FROM dataset')
+    const row = result.toArray()[0] as unknown as Record<string, unknown> | undefined
+    const value = row?.count
+    if (typeof value === 'bigint') return value
+    if (typeof value === 'number' && Number.isFinite(value)) return BigInt(Math.trunc(value))
+    if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value)
+    throw new Error('Could not count rows in this dataset.')
+  }
+
+  async previewTabular(
+    request: PreviewRequest,
+    availableRows: bigint,
+  ): Promise<PreviewResult> {
+    if (!this.datasetReady) throw new Error('Load a dataset before previewing it.')
+    const offset = Number.isSafeInteger(request.offset) && request.offset >= 0 ? request.offset : -1
+    const limit = Number.isSafeInteger(request.limit) ? request.limit : 0
+    if (offset < 0 || limit < 1 || limit > MAX_PREVIEW_ROWS) {
+      throw new StorageError('invalid-argument', 'Invalid preview range.')
+    }
+    if (request.columns.length < 1 || request.columns.length > MAX_PREVIEW_COLUMNS) {
+      throw new StorageError('invalid-argument', 'Select a bounded set of columns to preview.')
+    }
+    const columns = request.columns.map(column => {
+      if (typeof column !== 'string' || column.length === 0 || column.length > 1000) {
+        throw new StorageError('invalid-argument', 'Invalid column name.')
+      }
+      return column
+    })
+    const connection = this.requireConnection()
+    const select = columns.map(quoteIdent).join(', ')
+    const result = await connection.query(
+      `SELECT ${select} FROM dataset LIMIT ${limit} OFFSET ${offset}`,
+    )
+    const fields = result.schema.fields
+    const names = fields.map(field => field.name)
+    const previewColumns: PreviewColumnType[] = fields.map(field => ({
+      name: field.name,
+      physicalType: null,
+      logicalType: sqlColumnType(field),
+      convertedType: null,
+      precision: null,
+      scale: null,
+      isDate:
+        field.type.typeId === Type.Date ||
+        field.type.typeId === Type.DateDay ||
+        field.type.typeId === Type.DateMillisecond,
+      isTimestamp:
+        field.type.typeId === Type.Timestamp ||
+        field.type.typeId === Type.TimestampSecond ||
+        field.type.typeId === Type.TimestampMillisecond ||
+        field.type.typeId === Type.TimestampMicrosecond ||
+        field.type.typeId === Type.TimestampNanosecond,
+      warning: null,
+    }))
+    const rows: Record<string, Cell>[] = []
+    for (const row of result.toArray()) {
+      const record: Record<string, Cell> = {}
+      for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index]
+        const name = names[index]
+        if (!field || !name) continue
+        record[name] = formatSqlCell((row as Record<string, unknown>)[field.name], field)
+      }
+      rows.push(record)
+    }
+    const total = availableRows > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(availableRows)
+    return {
+      offset,
+      availableRows,
+      columnNames: columns,
+      columns: previewColumns,
+      rows,
+      clamped: offset + limit > total,
+      decodedBytes: 0,
+    }
+  }
+
   async discardDataset(): Promise<void> {
     await this.clearDataset()
   }
@@ -202,11 +477,17 @@ export class DuckDbEngine {
     const connection = this.connection
     if (connection) {
       await connection.query('DROP VIEW IF EXISTS dataset').catch(() => undefined)
+      if (this.tabular?.attachedAlias) {
+        await connection
+          .query(`DETACH ${quoteIdent(this.tabular.attachedAlias)}`)
+          .catch(() => undefined)
+      }
     }
     if (this.registeredFile && this.db) {
       await this.db.dropFile(this.registeredFile).catch(() => undefined)
     }
     this.registeredFile = null
+    this.tabular = null
     this.datasetReady = false
   }
 
@@ -325,10 +606,11 @@ export class DuckDbEngine {
       throw new SqlValidationError('Only SELECT-style query results can be exported.')
     }
     const boundedLimit = Math.min(MAX_SQL_RESULT_ROWS, Math.max(1, Math.floor(limit)))
-    await this.initialize()
+    await this.initialize(format === 'parquet' ? ['parquet'] : [])
     if (!this.datasetReady) {
       throw new SqlValidationError('Load the dataset before exporting.')
     }
+    if (format === 'parquet') await this.ensureExtensions(['parquet'])
     const connection = this.requireConnection()
     const db = this.requireDb()
     const output = `parquetcat-export-${crypto.randomUUID()}.${format === 'parquet' ? 'parquet' : format}`
@@ -393,4 +675,35 @@ function friendlyDuckDbError(error: unknown): string {
   return message.slice(0, 1000) || 'The SQL query failed.'
 }
 
+function extensionsForFormat(format: TabularFormat): readonly DuckDbExtension[] {
+  if (format === 'xlsx') return ['excel']
+  if (format === 'json' || format === 'ndjson') return ['json']
+  return []
+}
+
+function tabularExtension(format: TabularFormat): string {
+  if (format === 'tsv') return 'tsv'
+  if (format === 'ndjson') return 'ndjson'
+  if (format === 'xlsx') return 'xlsx'
+  if (format === 'duckdb') return 'duckdb'
+  if (format === 'json') return 'json'
+  return 'csv'
+}
+
+function sqlString(value: string): string {
+  return value.replace(/'/g, "''")
+}
+
+function quoteIdent(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`
+}
+
+function stringCell(row: unknown, key: string): string | null {
+  const value = (row as Record<string, unknown> | null)?.[key]
+  if (typeof value === 'string') return value
+  if (value === null || value === undefined) return null
+  return String(value)
+}
+
 export type { Field }
+export type { ExportFormat, SqlColumn, SqlQueryOptions, SqlResult } from '../sql/types.js'

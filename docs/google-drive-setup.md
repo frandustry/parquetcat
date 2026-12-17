@@ -50,8 +50,13 @@ Marketplace → Drive app):
 
 - **Application name:** ParquetCat
 - **Open URL:** `https://parquetcat.frandustry.com/open`
-- **Default file extensions:** `parquet`
-- **Default MIME types:** `application/vnd.apache.parquet`
+- **Default file extensions:**
+  `parquet,csv,tsv,tab,json,ndjson,jsonl,xlsx,sqlite,sqlite3,db,duckdb,ddb`
+- **Default MIME types:**
+  `application/vnd.apache.parquet,text/csv,text/tab-separated-values,application/json,application/x-ndjson,application/ndjson,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.sqlite3,application/x-sqlite3`
+- Do **not** add `application/octet-stream`: that would offer ParquetCat for every
+  binary file. DuckDB `.duckdb`/`.ddb` and legacy `.db` files rely on the
+  extension list; `.xls`/`.xlsb` are intentionally unsupported.
 - **Secondary MIME types/extensions:** leave empty. ParquetCat does not export
   Google Workspace documents.
 - **Open with:** enabled.
@@ -96,7 +101,9 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
    integration, then open a small `.parquet` file in Drive → right-click →
    **Open with → ParquetCat**.
 2. Confirm the page is `/open?state=…`, the state is parsed, and the overview
-   loads.
+   loads. For non-Parquet formats, confirm an explicit full-download consent card
+   appears before any media request and that the configured snapshot cap is
+   enforced. For Parquet, confirm only range requests are made.
 3. In browser devtools, confirm:
    - `GET https://www.googleapis.com/drive/v3/files/{id}?fields=…` for metadata;
    - `GET …?alt=media` with `Range: bytes=…`;
@@ -110,7 +117,8 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
    its footer/header ranges are read.
 5. In **Diagnostics**, confirm HTTP request count, actual bytes received and cache
    hit rate. Metadata requests are excluded from the range-request metrics (the
-   UI states this).
+   UI states this). For non-Parquet formats, confirm the dataset-loading section
+   and that Drive snapshot chunks appear in the range log.
 6. Wait for token expiry or simulate a 401; the viewer must keep the file open,
    show an expired banner, and allow reconnect + retry.
 7. Test a file shared by link that provides a resource key. Because the token
@@ -123,6 +131,9 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
 9. Test multiple selected files; ParquetCat shows a file tab per ID and keeps one
    active session at a time.
 10. Verify that no Drive write, rename, share or delete request occurs.
+11. Open a local `.xlsx` with multiple worksheets, a local `.sqlite` with tables
+    and a view, and a `.duckdb` with a table and view; switch the active item and
+    verify previews, schema, SQL and read-only rejection.
 
 ## 4. CORS and header visibility
 
@@ -167,6 +178,9 @@ Marketplace listing requirements change. Before any submission:
 - Explain the scopes accurately: `drive.file` grants read access to files
   opened with ParquetCat; `drive.install` only adds ParquetCat to Drive's “Open
   with” menu and grants no file access.
+- Explain that Parquet uses byte ranges while other supported Drive formats are
+  downloaded in full only after explicit consent under a size cap, processed
+  locally, and never uploaded to the app host.
 - Do not claim certifications, audits or capabilities that are not implemented.
 - Obtain explicit owner approval before submitting.
 
@@ -181,9 +195,13 @@ to provide.
 | 401 after consent | Token expired/revoked, or consent was not completed. Reconnect. |
 | 403 “missing a valid API key” | The request did not carry an OAuth token (or the client configuration is wrong). ParquetCat never uses an API key in the browser. |
 | 404 with `drive.file` | The file was not granted to the app. Open it through Drive UI; the scope is intentionally not full Drive read access. |
+| Non-Parquet Drive file asks for download consent | Expected: CSV/TSV/JSON/NDJSON/XLSX/SQLite/DuckDB files cannot use Parquet footer/range previews and require a full snapshot under the configured cap. |
+| Non-Parquet Drive file is refused as too large | The file exceeds `driveTabularSnapshotBytes` (`VITE_DRIVE_SQL_SNAPSHOT_MIB`, default 128 MiB). Download locally or raise the cap deliberately. |
+| CSV/JSON/XLSX columns have unexpected types | DuckDB infers types from a sample/first row; use SQL casts or preprocess the file. Warnings are shown in the viewer. |
+| SQLite query returns error about being read-only | Expected: SQLite runs with `query_only` and ParquetCat accepts only read-only statements. |
 | CORS error on media | Check the origin and preflight headers. `X-Goog-Drive-Resource-Keys` must be allowed. |
 | Content-Range is null in JS | CORS did not expose the header. See the residual risk above. |
 | Google popup blocked | Allow popups for the site; retry the connect button. |
 | SQL disabled on Drive | The file exceeds the SQL snapshot cap or no snapshot was explicitly loaded. |
 | ParquetCat missing from Drive “Open with” | The OAuth grant lacks `drive.install` (re-authorize after adding it to the OAuth consent screen and Marketplace SDK scopes), the Drive UI integration or Marketplace App Configuration is not saved, the change has not propagated yet (wait a few hours), or the public Marketplace listing is not published/installed. Drive-only apps have no Draft Testers. |
-| Open with appears but not on a `.parquet` file | Confirm the Drive UI integration lists `application/vnd.apache.parquet` and `parquet`; shortcuts and Google Workspace files are unsupported. |
+| Open with appears for Parquet but not for another format | Add its extension and MIME type from the list above in Drive UI Integration, save, and wait for propagation. Do not add `application/octet-stream`. Legacy `.xls` and Workspace files are unsupported. |

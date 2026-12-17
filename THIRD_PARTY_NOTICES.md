@@ -7,7 +7,7 @@ Additional runtime components:
 
 - **Google Identity Services** — loaded from `https://accounts.google.com/gsi/client`
   under Google’s terms; not redistributed by ParquetCat.
-- **DuckDB Wasm extensions (parquet, json)** — signed DuckDB extension binaries,
+- **DuckDB Wasm extensions (parquet, json, excel)** — signed DuckDB extension binaries,
   mirrored from `https://extensions.duckdb.org/v1.4.3/wasm_eh/` and pinned by SHA-256.
 - **DuckDB-Wasm Web Worker and Wasm module** — MIT, part of `@duckdb/duckdb-wasm`.
 - **Cloudflare Zaraz and Google Analytics 4** — hosted services configured in
@@ -35,18 +35,21 @@ Additional runtime components:
 | command-line-args | 5.2.1 | MIT | [link](https://github.com/75lb/command-line-args) |
 | command-line-usage | 7.0.4 | MIT | [link](https://github.com/75lb/command-line-usage) |
 | csstype | 3.2.4 | MIT | [link](https://github.com/frenic/csstype) |
+| fflate | 0.8.4 | MIT | [link](https://github.com/101arrowz/fflate) |
 | find-replace | 3.0.0 | MIT | [link](https://github.com/75lb/find-replace) |
 | flatbuffers | 24.12.23 | Apache-2.0 |  |
 | fzstd | 0.1.1 | MIT |  |
 | has-flag | 4.0.0 | MIT |  |
 | hyparquet | 1.34.3 | MIT |  |
 | hyparquet-compressors | 1.1.4 | MIT |  |
+| hyparquet-writer | 0.18.6 | MIT |  |
 | hysnappy | 1.1.1 | MIT |  |
 | json-bignum | 0.0.3 | See package | [link](https://github.com/datalanche/json-bignum) |
 | lodash.camelcase | 4.3.0 | MIT |  |
 | react | 19.3.1 | MIT | [link](https://github.com/react/react) |
 | react-dom | 19.3.1 | MIT | [link](https://github.com/react/react) |
 | scheduler | 0.28.0 | MIT | [link](https://github.com/react/react) |
+| sql.js | 1.17.0 | MIT | [link](http://github.com/sql-js/sql.js) |
 | supports-color | 7.2.0 | MIT |  |
 | table-layout | 4.1.1 | MIT | [link](https://github.com/75lb/table-layout) |
 | tslib | 2.9.1 | 0BSD | [link](https://github.com/Microsoft/tslib) |

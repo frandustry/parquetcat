@@ -44,6 +44,10 @@ const VENDORED_EXTENSIONS: Array<{ name: string; sha256: string }> = [
     name: 'json.duckdb_extension.wasm',
     sha256: 'b997276c8e15cc3ebdeda340d73d15dc1c4f4755ad281280451cb0a2f79302e9',
   },
+  {
+    name: 'excel.duckdb_extension.wasm',
+    sha256: 'b2262171df7c810b0cddb2c86e6bbc320526e2ccba1c1395320cccbd488ccc50',
+  },
 ]
 
 /**

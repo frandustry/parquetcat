@@ -998,6 +998,28 @@ button:disabled {
   font-weight: 560;
 }
 
+.table-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.table-picker select {
+  width: 100%;
+  min-height: 34px;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
 .tab-list {
   display: flex;
   flex-direction: column;

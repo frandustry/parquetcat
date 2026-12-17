@@ -1,0 +1,1 @@
+[{"id":1,"name":"Alice","score":10.5,"active":true,"tags":["a","b"]},{"id":2,"name":"Bob","score":20,"active":false,"tags":["c"]},{"id":3,"name":"Carol","score":null,"active":true,"tags":[]}]

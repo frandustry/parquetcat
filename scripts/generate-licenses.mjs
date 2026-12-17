@@ -72,7 +72,7 @@ const lines = [
   '',
   '- **Google Identity Services** — loaded from `https://accounts.google.com/gsi/client`',
   '  under Google’s terms; not redistributed by ParquetCat.',
-  '- **DuckDB Wasm extensions (parquet, json)** — signed DuckDB extension binaries,',
+  '- **DuckDB Wasm extensions (parquet, json, excel)** — signed DuckDB extension binaries,',
   '  mirrored from `https://extensions.duckdb.org/v1.4.3/wasm_eh/` and pinned by SHA-256.',
   '- **DuckDB-Wasm Web Worker and Wasm module** — MIT, part of `@duckdb/duckdb-wasm`.',
   '- **Cloudflare Zaraz and Google Analytics 4** — hosted services configured in',

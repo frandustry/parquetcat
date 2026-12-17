@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome.js'
 import { config } from '../config.js'
 import { ExternalIcon } from '../components/Icons.js'
 
-const EFFECTIVE_DATE = '15 December 2026'
+const EFFECTIVE_DATE = '17 December 2026'
 
 function LegalPage({
   title,
@@ -50,9 +50,16 @@ export function PrivacyPage() {
 
       <h2>The short version</h2>
       <ul>
-        <li>Parquet files are processed locally in your browser.</li>
+        <li>
+          Supported Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files are
+          processed locally in your browser.
+        </li>
         <li>We do not operate an application backend and do not receive dataset contents.</li>
-        <li>Google Drive requests are made by your browser directly to Google.</li>
+        <li>
+          Google Drive requests are made by your browser directly to Google. Parquet uses byte
+          range requests; other formats are downloaded in full only after your explicit consent
+          under a size cap.
+        </li>
         <li>OAuth access tokens are held in memory only and are never persisted.</li>
         <li>
           With your consent, we use Google Analytics 4 through Cloudflare Zaraz to understand
@@ -63,9 +70,12 @@ export function PrivacyPage() {
 
       <h2>Information processed in your browser</h2>
       <p>
-        When you open a file, ParquetCat reads Parquet metadata and selected byte ranges. This
-        processing happens in your browser. The resulting metadata, previews, query results and
-        diagnostics remain in your browser tab’s memory. They are not transmitted to us.
+        When you open a file, ParquetCat processes it in your browser. For Parquet files it reads
+        metadata and selected byte ranges with hyparquet. CSV, TSV, JSON, NDJSON and Excel files
+        are parsed with DuckDB-Wasm; DuckDB database files are attached read-only with DuckDB-Wasm;
+        SQLite databases are opened read-only with sql.js. The resulting metadata, previews, query
+        results and diagnostics remain in your browser tab’s memory. They are not transmitted to
+        us.
       </p>
 
       <h2>Google Drive and Google user data</h2>
@@ -79,10 +89,12 @@ export function PrivacyPage() {
       </p>
       <p>
         ParquetCat calls the Google Drive API directly from your browser to retrieve file metadata
-        and read byte ranges with HTTP Range requests. The access token is sent only to Google in an
-        Authorization header. The token is kept in JavaScript memory for the current tab, is never
-        written to localStorage, sessionStorage, IndexedDB or cookies, and is never placed in a URL.
-        Closing the tab or page discards it.
+        and read the file. Parquet files use HTTP Range requests. For CSV, TSV, JSON, NDJSON, Excel
+        .xlsx, SQLite and DuckDB files, only after you explicitly confirm the download, the full
+        file is downloaded into this tab’s memory up to a configured size cap. The access token is
+        sent only to Google in an Authorization header. The token is kept in JavaScript memory for
+        the current tab, is never written to localStorage, sessionStorage, IndexedDB or cookies,
+        and is never placed in a URL. Closing the tab or page discards it.
       </p>
       <p>
         ParquetCat’s use of information received from Google APIs adheres to the{' '}
@@ -99,7 +111,7 @@ export function PrivacyPage() {
         revoke access at any time through your Google Account permissions.
       </p>
       <p>
-        ParquetCat does not modify Google Drive files. Requests are read-only GET requests.
+        ParquetCat does not modify Google Drive files. Drive requests are read-only GET requests.
       </p>
 
       <h2>Local storage on your device</h2>
@@ -116,10 +128,12 @@ export function PrivacyPage() {
       </ul>
       <p>
         ParquetCat does not write access tokens or dataset contents to localStorage,
-        sessionStorage, IndexedDB or cookies. Cloudflare Zaraz stores your analytics consent
-        choice in a first-party cookie (by default named <code>cf_consent</code>). If you accept
-        analytics, Cloudflare Zaraz and Google Analytics may also store or access information on
-        your device as described in their privacy policies.
+        sessionStorage, IndexedDB or cookies. CSV, JSON, Excel, SQLite and DuckDB files, and any
+        explicitly downloaded Drive snapshot, are held only in this tab’s memory. Cloudflare Zaraz
+        stores your analytics consent choice in a first-party cookie (by default named{' '}
+        <code>cf_consent</code>). If you accept analytics, Cloudflare Zaraz and Google Analytics
+        may also store or access information on your device as described in their privacy
+        policies.
       </p>
       <p>
         You can clear query history in the SQL panel and clear site data through your browser. To
@@ -196,8 +210,9 @@ export function PrivacyPage() {
         pixels are included.
       </p>
       <p>
-        All other application dependencies, styles, fonts and WebAssembly assets are served from
-        the same static origin. No third-party CDN is used at runtime.
+        All other application dependencies, styles, fonts and WebAssembly assets (including
+        DuckDB-Wasm extensions, hyparquet and sql.js) are served from the same static origin. No
+        third-party CDN is used at runtime.
       </p>
 
       <h2>Retention and deletion</h2>
@@ -276,8 +291,10 @@ export function TermsPage() {
         Google Drive access is subject to Google’s terms and policies. ParquetCat requests the{' '}
         <code>drive.file</code> scope to read files you open with it and the{' '}
         <code>drive.install</code> scope to add ParquetCat to Drive’s “Open with” menu, and only
-        issues read requests. It does not guarantee that any file will be accessible, intact, or
-        supported. You can revoke access through your Google Account.
+        issues read requests. Parquet files use byte ranges; other supported formats are downloaded
+        in full only after your explicit consent under a size cap. ParquetCat does not guarantee
+        that any file will be accessible, intact, or supported. You can revoke access through your
+        Google Account.
       </p>
 
       <h2>No warranty</h2>
@@ -339,15 +356,16 @@ export function AboutPage() {
     <LegalPage
       eyebrow="About"
       title="Query your data where it lives."
-      summary="ParquetCat is an open-source Parquet viewer and SQL workspace built around one rule: your dataset belongs to you."
+      summary="ParquetCat is an open-source Parquet-first viewer and SQL workspace for local and Google Drive tabular files, built around one rule: your dataset belongs to you."
     >
       <h2>Why another Parquet viewer?</h2>
       <p>
         Most browser-based data tools either ask you to upload a file or hide what happens to it.
-        ParquetCat takes the opposite approach. The browser reads the Parquet footer, fetches only
-        the byte ranges it needs, and runs SQL locally. There is no application backend that could
-        receive your dataset. Consent-gated page analytics runs through Cloudflare Zaraz and
-        Google Analytics and never receives dataset contents, file names, SQL or tokens.
+        ParquetCat takes the opposite approach. The browser reads Parquet footers and only the byte
+        ranges it needs, and also opens CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files
+        locally with SQL. There is no application backend that could receive your dataset.
+        Consent-gated page analytics runs through Cloudflare Zaraz and Google Analytics and never
+        receives dataset contents, file names, SQL or tokens.
       </p>
 
       <h2>How it works</h2>
@@ -358,13 +376,13 @@ export function AboutPage() {
           observed bytes in Diagnostics.
         </li>
         <li>
-          Hyparquet parses the footer and selected row groups in a Web Worker, so the interface
+          Hyparquet parses Parquet footers and selected row groups in a Web Worker, so the interface
           stays responsive.
         </li>
         <li>
-          DuckDB-Wasm provides SQL for local files directly and for Drive files only through an
-          explicit, capped memory snapshot. Authenticated random access in DuckDB-Wasm is not
-          reliable enough to pretend otherwise.
+          DuckDB-Wasm reads CSV, TSV, JSON, NDJSON and Excel .xlsx files, attaches DuckDB files
+          read-only, and provides SQL for Parquet files. SQLite databases run read-only in sql.js.
+          Non-Parquet Drive files and Drive SQL use an explicit, capped memory snapshot.
         </li>
         <li>
           A restrictive Content Security Policy allows the Google Identity Services script needed
@@ -380,8 +398,11 @@ export function AboutPage() {
           No advertising, cross-site tracking pixels or data sale. Analytics is limited to
           consent-gated page views through Cloudflare Zaraz and Google Analytics.
         </li>
-        <li>No modification of Drive files. The integration is read-only.</li>
-        <li>No silent whole-file download for range-based features.</li>
+        <li>No modification of Drive files or source database files. Access is read-only.</li>
+        <li>
+          No silent whole-file download: non-Parquet Drive files and Drive SQL require explicit
+          consent under a size cap.
+        </li>
         <li>No claim of certifications or audits we have not obtained.</li>
       </ul>
 
@@ -418,16 +439,24 @@ export function SupportPage() {
         </a>
         . For security vulnerabilities, use GitHub Security Advisories rather than a public issue.
         Do not attach real datasets, access tokens, Drive file IDs, screenshots containing personal
-        data, or other credentials. A minimal synthetic Parquet file or error message is enough.
+        data, or other credentials. A minimal synthetic Parquet or tabular file or error message is
+        enough.
       </p>
 
       <h2>Known limitations</h2>
       <ul>
         <li>
-          <strong>Drive SQL requires a full snapshot.</strong> DuckDB-Wasm does not provide a
-          reliable authenticated range filesystem for Google Drive. The SQL tab offers an explicit
-          capped memory snapshot and refuses files above the configured cap. Metadata, schema and
+          <strong>Non-Parquet Drive files require a full snapshot.</strong> Parquet previews use
+          byte ranges, but CSV, TSV, JSON, NDJSON, Excel, SQLite and DuckDB files from Drive are
+          downloaded in full only after explicit consent and are refused above the configured cap.
+          Drive SQL on Parquet also requires an explicit capped snapshot; metadata, schema and
           range previews still work for those files.
+        </li>
+        <li>
+          <strong>Local non-Parquet limits.</strong> SQLite files and the workbook metadata scan
+          for Excel .xlsx are limited by the configured browser memory cap. Legacy .xls/.xlsb is
+          unsupported. SQLite integers are represented as JavaScript numbers and CSV/JSON column
+          types are inferred by DuckDB. DuckDB database files must be readable by DuckDB 1.4.3.
         </li>
         <li>
           <strong>Encrypted Parquet files are unsupported.</strong> ParquetCat rejects encrypted
@@ -438,7 +467,8 @@ export function SupportPage() {
         </li>
         <li>
           <strong>Workspace documents and Google Picker browsing are not supported.</strong> Only
-          blob <code>.parquet</code> files opened with the app are handled.
+          Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files opened with the app
+          are handled. Parquet shortcuts and Legacy .xls workbooks are unsupported.
         </li>
         <li>
           <strong>DECIMAL precision.</strong> Hyparquet converts decimals to JavaScript numbers.
@@ -485,10 +515,13 @@ export function LicensesPage() {
       url: 'https://github.com/hyparam/hyparquet-compressors',
     },
     {
-      name: 'DuckDB-Wasm / DuckDB',
+      name: 'DuckDB-Wasm / DuckDB and signed Wasm extensions',
       license: 'MIT',
       url: 'https://github.com/duckdb/duckdb-wasm',
     },
+    { name: 'sql.js / SQLite', license: 'MIT / Public Domain', url: 'https://sql.js.org/' },
+    { name: 'hyparquet-writer', license: 'MIT', url: 'https://github.com/hyparam/hyparquet-writer' },
+    { name: 'fflate', license: 'MIT', url: 'https://github.com/101arrowz/fflate' },
     { name: 'Apache Arrow JS', license: 'Apache-2.0', url: 'https://arrow.apache.org/' },
     {
       name: 'TanStack Table / Virtual',
@@ -579,7 +612,7 @@ export function SecurityPage() {
     <LegalPage
       eyebrow="Security"
       title="Security model"
-      summary="ParquetCat treats Parquet files and launch parameters as untrusted. This page summarises the controls and the residual risks."
+      summary="ParquetCat treats opened files, SQL input and launch parameters as untrusted. This page summarises the controls and the residual risks."
     >
       <h2>Principles</h2>
       <ul>
@@ -590,7 +623,11 @@ export function SecurityPage() {
           opened with ParquetCat) and <code>drive.install</code> (adds ParquetCat to Drive’s Open
           with menu).
         </li>
-        <li>Dataset bytes are read directly by the browser; none are sent to the app host.</li>
+        <li>
+          Dataset bytes are processed directly by the browser; none are sent to the app host.
+          Non-Parquet Drive files are downloaded in full only after explicit consent under a size
+          cap.
+        </li>
         <li>
           No advertising or third-party analytics scripts are loaded by the app itself.
           Consent-gated page analytics is processed at Cloudflare’s edge by Cloudflare Zaraz and
@@ -620,6 +657,15 @@ export function SecurityPage() {
           Parquet footer size, schema, row group and decompression safety caps; worker isolation for
           parsing; SQL results bounded and read-only.
         </li>
+        <li>
+          CSV, TSV, JSON, NDJSON, Excel and DuckDB files are parsed by DuckDB-Wasm from same-origin
+          signed extensions with auto-install and HTTP filesystem disabled. DuckDB database files
+          are attached <code>READ_ONLY</code>.
+        </li>
+        <li>
+          SQLite databases run in a dedicated Web Worker via sql.js with <code>PRAGMA query_only</code>{' '}
+          enabled; SQL is restricted to read-only statements and one statement at a time.
+        </li>
         <li>Cell contents are rendered as text, never as HTML.</li>
         <li>
           Analytics is loaded only after consent through Cloudflare Zaraz Consent Management;
@@ -636,9 +682,14 @@ export function SecurityPage() {
           documented in the diagnostics and does not silently accept full responses.
         </li>
         <li>
-          Malicious Parquet files remain an attack surface in the parser and decompressors.
-          ParquetCat applies budgets and caps but cannot prove the absence of all parser or
-          decompressor bugs.
+          Malicious Parquet, CSV, JSON, Excel, SQLite and DuckDB files remain an attack surface in
+          hyparquet, DuckDB-Wasm, sql.js and fflate and their bundled codecs. ParquetCat applies
+          budgets, caps and read-only controls but cannot prove the absence of all parser bugs.
+        </li>
+        <li>
+          Non-Parquet Drive files are downloaded in full after consent, so their entire contents
+          and the resulting engine structures are processed in this tab’s memory. The configured
+          snapshot cap limits exposure to browser memory pressure.
         </li>
         <li>
           An XSS vulnerability in this application or a dependency could expose in-memory tokens or

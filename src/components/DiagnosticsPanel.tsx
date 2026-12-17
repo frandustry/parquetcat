@@ -1,5 +1,5 @@
 import type { DiagnosticsStore } from '../diagnostics/store.js'
-import type { DatasetSourceKind } from '../dataset/session.js'
+import { isTabularInfo, type AnyDatasetInfo, type DatasetSourceKind } from '../dataset/types.js'
 import { useDiagnostics } from '../hooks/useDiagnostics.js'
 import {
   formatBytes,
@@ -13,15 +13,18 @@ export function DiagnosticsPanel({
   diagnostics,
   sourceKind,
   fileName,
+  info,
 }: {
   diagnostics: DiagnosticsStore
   sourceKind: DatasetSourceKind
   fileName: string
+  info: AnyDatasetInfo
 }) {
   const metrics = useDiagnostics(diagnostics)
   const hitRate = formatPercent(metrics.cacheHits, metrics.cacheReads)
   const partialRate = formatPercent(metrics.cachePartialHits, metrics.cacheReads)
   const query = metrics.query
+  const tabular = isTabularInfo(info)
 
   return (
     <div className="panel-stack">
@@ -86,14 +89,24 @@ export function DiagnosticsPanel({
 
       {metrics.snapshot.loaded && (
         <section className="data-section">
-          <h3>SQL snapshot</h3>
+          <h3>{tabular ? 'Dataset loading' : 'SQL snapshot'}</h3>
           <dl className="definition-grid">
             <div>
               <dt>Kind</dt>
-              <dd>{metrics.snapshot.kind === 'drive-snapshot' ? 'Drive snapshot' : 'Local file handle'}</dd>
+              <dd>
+                {metrics.snapshot.kind === 'drive-snapshot'
+                  ? tabular
+                    ? 'Drive full snapshot'
+                    : 'Drive snapshot'
+                  : tabular
+                    ? info.format === 'sqlite'
+                      ? 'Local SQLite database in memory'
+                      : 'Local file processed in browser'
+                    : 'Local file handle'}
+              </dd>
             </div>
             <div>
-              <dt>Bytes staged</dt>
+              <dt>{tabular ? 'File size' : 'Bytes staged'}</dt>
               <dd>{formatBytes(metrics.snapshot.bytes)}</dd>
             </div>
             <div>

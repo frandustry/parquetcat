@@ -5,7 +5,7 @@ import {
   useLegacyTable,
   type LegacyColumnDef,
 } from '@tanstack/react-table/legacy'
-import type { DatasetSession } from '../dataset/session.js'
+import { isTabularInfo, type AnyDatasetInfo, type DatasetSession } from '../dataset/types.js'
 import type { Cell, PreviewColumnType, PreviewResult } from '../engines/parquet/types.js'
 import { config } from '../config.js'
 import { formatBytes, formatCount, formatDuration } from '../utils/format.js'
@@ -31,13 +31,29 @@ type Status = 'loading' | 'ready' | 'error' | 'cancelled'
 
 interface Props {
   session: DatasetSession
+  info: AnyDatasetInfo
   authConnected: boolean
   onAuthRequired: () => void
   onReconnect: () => void
 }
 
-function initialColumns(info: NonNullable<DatasetSession['openResult']>['metadata']): string[] {
+function initialColumns(info: AnyDatasetInfo): string[] {
+  if (isTabularInfo(info)) {
+    return info.columns
+      .slice(0, Math.min(50, config.limits.maxPreviewColumns))
+      .map(column => column.name)
+  }
   return info.columns.slice(0, Math.min(50, config.limits.maxPreviewColumns)).map(c => c.name)
+}
+
+function pickerColumns(info: AnyDatasetInfo): Array<{ name: string; type: string }> {
+  if (isTabularInfo(info)) {
+    return info.columns.map(column => ({ name: column.name, type: column.type }))
+  }
+  return info.columns.map(column => ({
+    name: column.name,
+    type: column.logicalType ?? column.physicalType ?? 'group',
+  }))
 }
 
 function columnWidth(column: PreviewColumnType): number {
@@ -56,11 +72,12 @@ function cellKey(rowIndex: number, column: string): string {
 
 export function DataPanel({
   session,
+  info,
   authConnected,
   onAuthRequired,
   onReconnect,
 }: Props) {
-  const info = session.openResult.metadata
+  const tabular = isTabularInfo(info) ? info : null
   const totalRows = Number(info.numRows)
   const rowsSupported = info.numRows <= BigInt(Number.MAX_SAFE_INTEGER)
   const [selectedColumns, setSelectedColumns] = useState<string[]>(() => initialColumns(info))
@@ -354,8 +371,9 @@ export function DataPanel({
           <p className="eyebrow">Virtualized preview</p>
           <h2>Data</h2>
           <p className="muted">
-            Reads only selected columns and the row groups needed for this page where offset
-            indexes allow.
+            {tabular
+              ? `Runs a bounded ${tabular.engineLabel} preview query for the selected table and columns.`
+              : 'Reads only selected columns and the row groups needed for this page where offset indexes allow.'}
           </p>
         </div>
         <div className="toolbar">
@@ -386,10 +404,7 @@ export function DataPanel({
 
       <div className="data-toolbar">
         <ColumnPicker
-          columns={info.columns.map(column => ({
-            name: column.name,
-            type: column.logicalType ?? column.physicalType ?? 'group',
-          }))}
+          columns={pickerColumns(info)}
           selected={selectedColumns}
           max={config.limits.maxPreviewColumns}
           onApply={columns => {
@@ -467,7 +482,11 @@ export function DataPanel({
       </div>
 
       <div className="table-status" role="status" aria-live="polite">
-        {status === 'loading' && <span className="loading-text">Reading selected ranges…</span>}
+        {status === 'loading' && (
+          <span className="loading-text">
+            {tabular ? 'Reading preview rows…' : 'Reading selected ranges…'}
+          </span>
+        )}
         {status === 'cancelled' && <span>Cancelled. The last successful page remains below.</span>}
         {error && (
           <span className="inline-error">
@@ -486,7 +505,10 @@ export function DataPanel({
           <span className="muted">
             Rows {formatCount(pageStart)}–{formatCount(pageEnd)} of {formatCount(info.numRows)} ·{' '}
             {result.columns.length} of {formatCount(info.topLevelColumnCount)} columns ·{' '}
-            {formatBytes(result.decodedBytes)} requested · {formatDuration(durationMs)}
+            {tabular
+              ? `${tabular.engineLabel} preview`
+              : `${formatBytes(result.decodedBytes)} requested`}{' '}
+            · {formatDuration(durationMs)}
             {result.clamped ? ' · end clamped to file' : ''}
           </span>
         )}
@@ -534,7 +556,11 @@ export function DataPanel({
                 <div className="skeleton-lines" aria-hidden="true">
                   <span /><span /><span /><span /><span />
                 </div>
-                <p className="muted">Reading the footer and selected data ranges…</p>
+                <p className="muted">
+                  {tabular
+                    ? 'Querying the selected columns and page…'
+                    : 'Reading the footer and selected data ranges…'}
+                </p>
               </div>
             )}
 
@@ -641,7 +667,8 @@ export function DataPanel({
         </div>
         {status === 'loading' && result && (
           <div className="grid-loading-overlay" aria-hidden="true">
-            <span className="spinner" /> Reading selected ranges…
+            <span className="spinner" />{' '}
+            {tabular ? 'Reading preview rows…' : 'Reading selected ranges…'}
           </div>
         )}
       </div>

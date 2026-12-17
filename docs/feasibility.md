@@ -177,7 +177,7 @@ Findings:
   arbitrary user SQL and expands the attack surface beyond the storage layer.
 - There is no stable public API in DuckDB-Wasm 1.32.0 to register a custom
   authenticated, asynchronous `pread`-style filesystem from JavaScript.
-- The Wasm build does not bundle the Parquet/JSON extensions. The official
+- The Wasm build does not bundle the Parquet/JSON/Excel extensions. The official
   signed `wasm_eh` extensions for DuckDB 1.4.3 can be vendored and loaded via a
   same-origin `custom_extension_repository`; autoload/autoinstall and the HTTP
   filesystem can be disabled. SQL with literal external URLs is rejected in
@@ -228,7 +228,7 @@ Resolution implemented and built:
   revoked after initialization.
 - The build fails if the package version or vendored extension hashes change
   without updating the pins.
-- The signed Parquet/JSON extensions are mirrored under
+- The signed Parquet/JSON/Excel extensions are mirrored under
   `/extension-repository/v1.4.3/wasm_eh/` and loaded from the app origin.
 
 This keeps deployment static and avoids R2, a proxy, a CDN, or an application
@@ -303,6 +303,31 @@ management and only safe if `google_consent_update` is wired after consent.
 The production Zaraz configuration is external to this repository and must be
 re-verified in the Cloudflare dashboard. No dataset contents, file names, Drive
 IDs, SQL or tokens are sent to analytics.
+
+## 8b. Multi-format addendum (2026-12-17)
+
+The product owner requested adding local CSV, TSV, JSON, NDJSON, Excel `.xlsx`,
+SQLite3 and DuckDB file reading. Verified in the pinned runtime:
+
+- DuckDB-Wasm 1.4.3 reads CSV/TSV (`read_csv_auto`), JSON/NDJSON
+  (`read_json_auto`, vendored `json` extension) and XLSX (`read_xlsx`, vendored
+  `excel` extension). Registered local files and in-memory buffers work.
+- DuckDB database files can be registered as buffers/file handles and attached
+  `READ_ONLY`; tables/views are listed from `duckdb_tables()`/`duckdb_views()`.
+  Newer storage versions fail closed with an explicit compatibility error.
+- The signed `sqlite_scanner` wasm_eh extension from v1.4.3 loads, but cannot
+  open a SQLite database stored in DuckDB-Wasm's virtual filesystem (SQLite
+  reports `unable to open database file`). SQLite is therefore handled by
+  self-hosted sql.js 1.17.0 in a dedicated Web Worker, with `query_only` enabled
+  and a separate read-only SQL analyzer. Its CSV/JSON/Parquet exports are
+  produced in the browser (Parquet with hyparquet-writer).
+- Non-Parquet Drive files have no footer/range index, so they are downloaded in
+  full only after explicit consent under a configured cap. Parquet remains
+  byte-range based.
+- Browser E2E tests exercise every local format (open, preview, schema, table/
+  worksheet switching, SQL, exports, cancellation/read-only rejection) plus a
+  mocked Drive CSV consent/snapshot flow. Docs and privacy/security copy were
+  updated to match.
 
 ## 9. Alternatives considered and rejected
 

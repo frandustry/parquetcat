@@ -1,8 +1,30 @@
 import type { DatasetInfo } from '../engines/parquet/types.js'
+import type { TabularDatasetInfo } from '../engines/tabular/types.js'
+import { isTabularInfo, type AnyDatasetInfo, type DatasetSourceKind } from '../dataset/types.js'
 import { formatByteValue, formatBytes, formatCount } from '../utils/format.js'
 import { AlertIcon, DatabaseIcon } from '../components/Icons.js'
 
-export function OverviewPanel({ info, sourceKind }: { info: DatasetInfo; sourceKind: 'local' | 'drive' }) {
+export function OverviewPanel({
+  info,
+  sourceKind,
+}: {
+  info: AnyDatasetInfo
+  sourceKind: DatasetSourceKind
+}) {
+  return isTabularInfo(info) ? (
+    <TabularOverview info={info} sourceKind={sourceKind} />
+  ) : (
+    <ParquetOverview info={info} sourceKind={sourceKind} />
+  )
+}
+
+function ParquetOverview({
+  info,
+  sourceKind,
+}: {
+  info: DatasetInfo
+  sourceKind: DatasetSourceKind
+}) {
   return (
     <div className="panel-stack">
       <section className="panel-intro">
@@ -151,6 +173,127 @@ export function OverviewPanel({ info, sourceKind }: { info: DatasetInfo; sourceK
         ParquetCat does not modify this file. Drive access is read-only: <code>drive.file</code>{' '}
         reads files opened with ParquetCat, and <code>drive.install</code> adds ParquetCat to
         Drive’s Open with menu.
+      </p>
+    </div>
+  )
+}
+
+function TabularOverview({
+  info,
+  sourceKind,
+}: {
+  info: TabularDatasetInfo
+  sourceKind: DatasetSourceKind
+}) {
+  const isWorkbook = info.format === 'xlsx'
+  const kindLabel = isWorkbook ? 'Sheets' : 'Tables'
+  const processing =
+    info.engine === 'sqlite'
+      ? 'sql.js (SQLite in WebAssembly) in a Web Worker, opened read-only'
+      : 'DuckDB-Wasm in a Web Worker, with signed extensions served from this site'
+  const previewNote =
+    sourceKind === 'drive'
+      ? 'This Drive file was downloaded in full into this tab’s memory before reading; only Parquet uses byte ranges.'
+      : info.format === 'sqlite'
+        ? 'The database file is loaded into this tab’s memory once and queried locally.'
+        : 'The file stays on this device and is read by the in-browser engine.'
+  return (
+    <div className="panel-stack">
+      <section className="panel-intro">
+        <div>
+          <p className="eyebrow">
+            <DatabaseIcon width={15} height={15} /> {info.formatLabel} dataset
+          </p>
+          <h2>Overview</h2>
+          <p className="muted">
+            Read and previewed in this browser tab with {info.engineLabel}. No dataset bytes are
+            uploaded to ParquetCat’s hosting server.
+          </p>
+        </div>
+        <span className={`source-badge source-${sourceKind}`}>
+          {sourceKind === 'drive' ? 'Google Drive' : 'Local file'}
+        </span>
+      </section>
+
+      {info.warnings.length > 0 && (
+        <section className="notice notice-warning" aria-label="File warnings">
+          <AlertIcon />
+          <div>
+            <strong>Read before exploring</strong>
+            <ul>
+              {info.warnings.map(warning => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
+      <section className="facts-grid" aria-label="Dataset facts">
+        <Fact label="Format" value={info.formatLabel} />
+        <Fact label="Rows" value={formatCount(info.numRows)} />
+        <Fact label="Columns" value={formatCount(info.topLevelColumnCount)} />
+        <Fact label={kindLabel} value={formatCount(info.tables.length)} />
+        <Fact label="File size" value={formatBytes(info.fileSize)} />
+        <Fact label="Active table" value={info.activeTable?.label ?? 'None'} wide />
+        <Fact label="Engine" value={info.engineLabel} wide />
+      </section>
+
+      <section className="data-section">
+        <h3>Source details</h3>
+        <dl className="definition-grid">
+          <div>
+            <dt>Processing</dt>
+            <dd>{processing}</dd>
+          </div>
+          <div>
+            <dt>Preview model</dt>
+            <dd>{previewNote}</dd>
+          </div>
+          {info.attachedAs && (
+            <div>
+              <dt>Attached as</dt>
+              <dd>
+                <code>{info.attachedAs}</code> (read-only)
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>Mutation</dt>
+            <dd>Read-only. ParquetCat never modifies the source file.</dd>
+          </div>
+        </dl>
+      </section>
+
+      {info.tables.length > 1 && (
+        <section className="data-section">
+          <h3>{isWorkbook ? 'Worksheets' : 'Tables and views'}</h3>
+          <div className="table-wrap compact scroll-y">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Schema</th>
+                </tr>
+              </thead>
+              <tbody>
+                {info.tables.map(table => (
+                  <tr key={table.id}>
+                    <td>{table.label}</td>
+                    <td className="mono">{table.kind}</td>
+                    <td className="mono">{table.schema ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <p className="small muted">
+        This file is processed locally. Google Drive requests are read-only and no source file is
+        modified.
       </p>
     </div>
   )

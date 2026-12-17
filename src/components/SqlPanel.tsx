@@ -8,8 +8,10 @@ import {
   type RefObject,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { DatasetSession } from '../dataset/session.js'
-import { DuckDbEngine, type ExportFormat, type SqlResult } from '../engines/duckdb/engine.js'
+import type { DatasetSession } from '../dataset/types.js'
+import { DuckDbEngine } from '../engines/duckdb/engine.js'
+import type { ExportFormat, SqlResult } from '../engines/sql/types.js'
+import { stripFileExtension } from '../formats.js'
 import type { Cell } from '../engines/parquet/types.js'
 import { config } from '../config.js'
 import { formatBytes, formatCount, formatDuration } from '../utils/format.js'
@@ -75,8 +77,17 @@ export function SqlPanel({
   onAuthRequired: () => void
   onReconnect: () => void
 }) {
-  const [engine] = useState(() => new DuckDbEngine())
-  const [loadStatus, setLoadStatus] = useState<'idle' | 'loading' | 'ready' | 'error' | 'cancelled'>('idle')
+  const sharedEngine = session.sqlEngine
+  const [ownEngine] = useState<DuckDbEngine | null>(() =>
+    sharedEngine ? null : new DuckDbEngine(),
+  )
+  const engine = sharedEngine ?? ownEngine
+  if (!engine) throw new Error('No SQL engine is available for this dataset.')
+  const engineKind = session.sqlEngineKind ?? 'duckdb'
+  const shared = sharedEngine !== null
+  const [loadStatus, setLoadStatus] = useState<'idle' | 'loading' | 'ready' | 'error' | 'cancelled'>(
+    shared ? 'ready' : 'idle',
+  )
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadKind, setLoadKind] = useState<'local' | 'drive' | null>(null)
   const [runtimeVersion, setRuntimeVersion] = useState<string | null>(null)
@@ -101,14 +112,15 @@ export function SqlPanel({
     return () => {
       queryAbort.current?.abort()
       loadAbort.current?.abort()
-      void engine.close()
+      if (ownEngine) void ownEngine.close()
     }
-  }, [engine])
+  }, [ownEngine])
 
   const driveTooLarge =
     session.kind === 'drive' && session.fileSize > config.limits.driveSqlSnapshotBytes
   const isDrive = session.kind === 'drive'
-  const loaded = loadStatus === 'ready'
+  const loaded = shared || loadStatus === 'ready'
+  const effectiveLoadKind = shared ? session.kind : loadKind
 
   const readSnapshot = useCallback(
     async (signal: AbortSignal): Promise<Uint8Array> => {
@@ -132,23 +144,24 @@ export function SqlPanel({
   )
 
   const loadDataset = async () => {
-    if (loadStatus === 'loading') return
+    if (shared || loadStatus === 'loading') return
     const controller = new AbortController()
     loadAbort.current = controller
     setLoadStatus('loading')
     setLoadError(null)
     setSnapshotProgress(0)
     const startedAt = performance.now()
+    if (!ownEngine) return
     try {
-      await engine.initialize()
-      setRuntimeVersion(engine.getVersion())
+      await ownEngine.initialize()
+      setRuntimeVersion(ownEngine.getVersion())
       if (controller.signal.aborted) {
         setLoadStatus('cancelled')
         return
       }
       if (session.kind === 'local') {
         if (!session.localFile) throw new Error('The local file handle is no longer available.')
-        await engine.loadLocalFile(session.localFile)
+        await ownEngine.loadLocalFile(session.localFile)
         setLoadKind('local')
         session.diagnostics.recordSnapshot({
           loaded: true,
@@ -167,7 +180,7 @@ export function SqlPanel({
           setLoadStatus('cancelled')
           return
         }
-        await engine.loadSnapshot(snapshot)
+        await ownEngine.loadSnapshot(snapshot)
         setLoadKind('drive')
         session.diagnostics.recordSnapshot({
           loaded: true,
@@ -177,7 +190,7 @@ export function SqlPanel({
         })
       }
       if (controller.signal.aborted) {
-        await engine.discardDataset()
+        await ownEngine.discardDataset()
         setLoadStatus('cancelled')
         return
       }
@@ -196,9 +209,11 @@ export function SqlPanel({
   }
 
   const discardDataset = async () => {
+    if (shared) return
     queryAbort.current?.abort()
     loadAbort.current?.abort()
-    await engine.discardDataset().catch(() => undefined)
+    if (!ownEngine) return
+    await ownEngine.discardDataset().catch(() => undefined)
     setLoadStatus('idle')
     setLoadKind(null)
     setResult(null)
@@ -273,7 +288,7 @@ export function SqlPanel({
     setExportStatus(null)
     try {
       const bytes = await engine.exportResult(lastRunSql, format, lastRunLimit)
-      const base = session.fileName.replace(/\.parquet$/i, '') || 'parquetcat'
+      const base = stripFileExtension(session.fileName) || 'parquetcat'
       const extension = format === 'parquet' ? 'parquet' : format
       const mime =
         format === 'csv'
@@ -304,15 +319,17 @@ export function SqlPanel({
       <section className="panel-intro">
         <div>
           <p className="eyebrow">
-            <DatabaseIcon width={15} height={15} /> DuckDB-Wasm · in this tab
+            <DatabaseIcon width={15} height={15} />{' '}
+            {engineKind === 'sqlite' ? 'SQLite · sql.js in this tab' : 'DuckDB-Wasm · in this tab'}
           </p>
           <h2>SQL</h2>
           <p className="muted">
-            Queries run in a Web Worker through DuckDB-Wasm. Results are bounded; external network
-            access is restricted and OAuth tokens are never exposed to SQL.
+            {engineKind === 'sqlite'
+              ? 'Queries run read-only in a Web Worker through sql.js. Results are bounded; external files are not accessible and OAuth tokens are never exposed to SQL.'
+              : 'Queries run in a Web Worker through DuckDB-Wasm. Results are bounded; external network access is restricted and OAuth tokens are never exposed to SQL.'}
           </p>
         </div>
-        {loaded && (
+        {loaded && !shared && (
           <button
             type="button"
             className="button button-secondary"
@@ -459,8 +476,8 @@ export function SqlPanel({
           )}
 
           <p className="small muted">
-            First use downloads the DuckDB-Wasm module and pinned Parquet/JSON extensions from
-            this site (about 38 MiB) and starts a dedicated worker. No dataset or query is sent anywhere.
+            First use downloads the DuckDB-Wasm module and pinned Parquet/JSON/Excel extensions from
+            this site (about 39 MiB) and starts a dedicated worker. No dataset or query is sent anywhere.
             {runtimeVersion ? ` Runtime: ${runtimeVersion}.` : ''}
           </p>
         </section>
@@ -511,23 +528,40 @@ export function SqlPanel({
               />
               <div className="sql-editor-footer">
                 <span id="sql-editor-hint" className="small muted">
-                  Ctrl/Cmd+Enter runs. Read-only SELECT/WITH/FROM/SUMMARIZE plus DESCRIBE, SHOW and
-                  EXPLAIN (EXPLAIN ANALYZE disabled). One statement at a time. External URLs are rejected.
+                  {engineKind === 'sqlite'
+                    ? 'Ctrl/Cmd+Enter runs. Read-only SELECT/WITH/VALUES plus EXPLAIN and non-assigning PRAGMA. One statement at a time; query_only is enabled.'
+                    : 'Ctrl/Cmd+Enter runs. Read-only SELECT/WITH/FROM/SUMMARIZE plus DESCRIBE, SHOW and EXPLAIN (EXPLAIN ANALYZE disabled). One statement at a time. External URLs are rejected.'}
                 </span>
                 <span className="small muted">
-                  {loadKind === 'drive' ? 'Drive snapshot in memory' : 'Local file handle'}
+                  {shared
+                    ? session.kind === 'drive'
+                      ? 'Drive snapshot in memory'
+                      : engineKind === 'sqlite'
+                        ? 'SQLite file in memory'
+                        : 'DuckDB over this file'
+                    : effectiveLoadKind === 'drive'
+                      ? 'Drive snapshot in memory'
+                      : 'Local file handle'}
                 </span>
               </div>
             </div>
 
             <aside className="sql-examples" aria-label="Query examples">
               <h3>Examples</h3>
-              {[
-                'SELECT * FROM dataset LIMIT 100;',
-                'SELECT COUNT(*) AS total FROM dataset;',
-                'DESCRIBE dataset;',
-                'SELECT * FROM dataset LIMIT 10;',
-              ].map(example => (
+              {(engineKind === 'sqlite'
+                ? [
+                    'SELECT * FROM dataset LIMIT 100;',
+                    'SELECT COUNT(*) AS total FROM dataset;',
+                    'SELECT name, type FROM sqlite_master ORDER BY name;',
+                    'PRAGMA table_info(dataset);',
+                  ]
+                : [
+                    'SELECT * FROM dataset LIMIT 100;',
+                    'SELECT COUNT(*) AS total FROM dataset;',
+                    'DESCRIBE dataset;',
+                    'SELECT * FROM dataset LIMIT 10;',
+                  ]
+              ).map(example => (
                 <button
                   type="button"
                   key={example}
@@ -661,8 +695,9 @@ export function SqlPanel({
       )}
 
       <p className="small muted">
-        SQL is wrapped in a read-only, row-limited subquery. Pinned DuckDB extensions are loaded
-        only from this site; external URLs are rejected and OAuth tokens are never exposed to SQL.
+        {engineKind === 'sqlite'
+          ? 'SQLite runs read-only in a Web Worker with query_only enabled; writes are rejected. One SQL statement is allowed at a time, results are bounded, and OAuth tokens are never exposed to SQL.'
+          : 'SQL is wrapped in a read-only, row-limited subquery. Pinned DuckDB extensions are loaded only from this site; external URLs are rejected and OAuth tokens are never exposed to SQL.'}
       </p>
     </div>
   )

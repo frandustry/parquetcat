@@ -5,6 +5,12 @@ import { Viewer } from '../components/Viewer.js'
 import { SiteFooter, SiteHeader } from '../components/SiteChrome.js'
 import { AlertIcon, CloudIcon, ExternalIcon, FolderIcon, SchemaIcon, TableIcon } from '../components/Icons.js'
 import { config } from '../config.js'
+import {
+  SUPPORTED_ACCEPT,
+  SUPPORTED_FORMATS_LABEL,
+  detectFormatFromName,
+  lowerExtension,
+} from '../formats.js'
 
 export function HomePage() {
   const { navigate } = useRouter()
@@ -16,12 +22,17 @@ export function HomePage() {
 
   const chooseFile = (candidate: File | undefined) => {
     if (!candidate) return
-    if (!candidate.name.toLowerCase().endsWith('.parquet')) {
-      setFileError('Choose a file ending in .parquet.')
+    if (candidate.size === 0) {
+      setFileError('That file is empty.')
       return
     }
-    if (candidate.size < 12) {
-      setFileError('That file is too small to be a Parquet file.')
+    const extension = lowerExtension(candidate.name)
+    if (extension === 'xls' || extension === 'xlsb') {
+      setFileError('Legacy .xls and .xlsb workbooks are not supported. Save the workbook as .xlsx.')
+      return
+    }
+    if (!detectFormatFromName(candidate.name)) {
+      setFileError(`Unsupported file type. Choose ${SUPPORTED_FORMATS_LABEL}.`)
       return
     }
     setFileError(null)
@@ -77,18 +88,25 @@ export function HomePage() {
                 </button>
               </div>
               <p className="small muted">
-                ParquetCat reads metadata from the footer only. No file bytes are uploaded.
+                Files are processed locally in this browser tab. No file bytes are uploaded.
               </p>
             </>
           ) : (
             <>
               <p className="eyebrow">Local file</p>
-              <h1>Reading the Parquet footer…</h1>
+              <h1>
+                {detectFormatFromName(file.name) === 'parquet'
+                  ? 'Reading the Parquet footer…'
+                  : `Opening ${file.name}…`}
+              </h1>
               <p className="muted">
                 {file.name} · {new Intl.NumberFormat().format(file.size)} bytes
               </p>
               <div className="state-loading">
-                <span className="spinner" /> Reading metadata and starting the parser worker
+                <span className="spinner" />{' '}
+                {detectFormatFromName(file.name) === 'parquet'
+                  ? 'Reading metadata and starting the parser worker'
+                  : 'Preparing the local file in this browser'}
               </div>
               <button
                 type="button"
@@ -114,7 +132,7 @@ export function HomePage() {
       <main id="main">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow">Local-first Apache Parquet analytics</p>
+            <p className="eyebrow">Local-first Parquet and tabular analytics</p>
             <h1>
               Query your data
               <br />
@@ -122,8 +140,8 @@ export function HomePage() {
             </h1>
             <p className="hero-lede">
               Inspect, preview and query Parquet files without uploading them. ParquetCat reads the
-              footer first, then fetches only the byte ranges it needs — directly from your disk or
-              Google Drive.
+              footer first and fetches only the byte ranges it needs. It also opens CSV, TSV, JSON,
+              NDJSON, Excel .xlsx, SQLite and DuckDB files locally in your browser.
             </p>
             <div className="hero-actions">
               <button
@@ -131,7 +149,7 @@ export function HomePage() {
                 className="button button-primary button-large"
                 onClick={() => inputRef.current?.click()}
               >
-                <FolderIcon width={17} height={17} /> Choose a .parquet file
+                <FolderIcon width={17} height={17} /> Choose a data file
               </button>
               <a href="#drive" className="button button-secondary button-large">
                 <CloudIcon width={17} height={17} /> Open from Google Drive
@@ -146,9 +164,9 @@ export function HomePage() {
             ref={inputRef}
             id="file-input"
             type="file"
-            accept=".parquet,application/vnd.apache.parquet,application/x-parquet,application/octet-stream"
+            accept={SUPPORTED_ACCEPT}
             className="visually-hidden"
-            aria-label="Choose a Parquet file"
+            aria-label="Choose a data file"
             onChange={event => chooseFile(event.target.files?.[0])}
           />
           <button
@@ -165,47 +183,56 @@ export function HomePage() {
             <span className="drop-zone-mark" aria-hidden="true">
               <TableIcon width={28} height={28} />
             </span>
-            <strong>Drop a Parquet file</strong>
-            <span className="muted">or choose one from your computer</span>
-            <span className="drop-zone-note">Files are read in place. Nothing is uploaded.</span>
+            <strong>Drop a data file</strong>
+            <span className="muted">
+              Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite or DuckDB
+            </span>
+            <span className="drop-zone-note">Files are read locally. Nothing is uploaded.</span>
           </button>
           {fileError && <p className="inline-error hero-error">{fileError}</p>}
         </section>
 
         <section className="trust-row" aria-label="Privacy commitments">
           <div>
-            <strong>Footer first</strong>
-            <span>Metadata without downloading the whole file.</span>
+            <strong>Parquet footer first</strong>
+            <span>Metadata without downloading the whole Parquet file.</span>
           </div>
           <div>
-            <strong>Ranges on demand</strong>
-            <span>Previews read selected columns and row groups.</span>
+            <strong>More local formats</strong>
+            <span>CSV, JSON, Excel, SQLite and DuckDB stay in this tab.</span>
           </div>
           <div>
             <strong>In-tab SQL</strong>
-            <span>DuckDB-Wasm runs locally with a bounded result set.</span>
+            <span>DuckDB-Wasm and sql.js run locally with bounded results.</span>
           </div>
         </section>
 
         <section className="landing-section" id="drive">
           <div className="section-heading">
             <p className="eyebrow">Google Drive</p>
-            <h2>Right-click a .parquet file.</h2>
+            <h2>Right-click a supported file.</h2>
             <p className="muted">
-              ParquetCat is registered as a Drive “Open with” app. Drive sends a signed-in user and
-              file ID; ParquetCat calls Google Drive directly with read-only range requests.
+              ParquetCat is registered as a Drive “Open with” app. Parquet files use read-only
+              byte-range requests. Other supported formats are downloaded in full after an explicit
+              consent prompt under a size cap.
             </p>
           </div>
           <div className="drive-steps">
             <ol>
-              <li>In Google Drive, right-click a <code>.parquet</code> file.</li>
+              <li>
+                In Google Drive, right-click a Parquet, CSV, TSV, JSON, NDJSON, Excel, SQLite or
+                DuckDB file.
+              </li>
               <li>Choose <strong>Open with → ParquetCat</strong>.</li>
               <li>
                 Connect Google Drive when asked. Approve <code>drive.file</code> (read files you open
                 with ParquetCat) and <code>drive.install</code> (add ParquetCat to Drive’s Open with
                 menu).
               </li>
-              <li>Inspect the metadata, page through previews, or explicitly load SQL.</li>
+              <li>
+                Inspect the metadata, page through previews, or run SQL. Non-Parquet files download
+                in full after consent; Parquet previews use byte ranges.
+              </li>
             </ol>
             <div className="drive-constraints">
               <strong>What ParquetCat does not do</strong>
@@ -213,7 +240,10 @@ export function HomePage() {
                 <li>It does not list or browse your Drive files.</li>
                 <li>It does not modify, move, share or delete files.</li>
                 <li>It does not store OAuth tokens in browser storage or cookies.</li>
-                <li>For Drive, SQL requires an explicit full download under a size cap.</li>
+                <li>
+                  For Drive, non-Parquet files and SQL on Parquet require an explicit full download
+                  under a size cap.
+                </li>
               </ul>
               <a
                 className="text-link"
@@ -235,10 +265,10 @@ export function HomePage() {
           <div className="feature-list">
             <article>
               <SchemaIcon width={22} height={22} />
-              <h3>Metadata without the download</h3>
+              <h3>Parquet metadata without the download</h3>
               <p>
                 The footer, schema, codecs, row groups and writer statistics come from the end of
-                the file. The whole dataset is never required to open it.
+                the file. CSV, JSON, Excel, SQLite and DuckDB files are also read locally.
               </p>
             </article>
             <article>
@@ -253,9 +283,8 @@ export function HomePage() {
               <CloudIcon width={22} height={22} />
               <h3>SQL with disclosed limits</h3>
               <p>
-                Local files are read by DuckDB-Wasm directly. Drive SQL requires an explicit,
-                capped snapshot because authenticated random access is not reliable in
-                DuckDB-Wasm.
+                Parquet, CSV, TSV, JSON and Excel use DuckDB-Wasm; SQLite uses sql.js in a Web
+                Worker. Drive SQL and non-Parquet Drive files require an explicit, capped snapshot.
               </p>
             </article>
           </div>

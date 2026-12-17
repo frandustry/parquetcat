@@ -10,6 +10,8 @@ import { SiteFooter, SiteHeader } from '../components/SiteChrome.js'
 import { AlertIcon, CloudIcon, FolderIcon, RefreshIcon } from '../components/Icons.js'
 import { config } from '../config.js'
 import { errorMessage } from '../utils/errors.js'
+import { formatBytes } from '../utils/format.js'
+import { detectFormatFromDriveMetadata, formatLabel } from '../formats.js'
 
 type Parsed =
   | { ok: true; state: DriveOpenState }
@@ -89,8 +91,8 @@ export function OpenPage() {
           <p>{parsed.message}</p>
         </div>
         <p className="muted">
-          Open a <code>.parquet</code> file from Google Drive using Open with → ParquetCat, or open
-          a local file.
+          Open a supported Parquet, CSV, TSV, JSON, NDJSON, Excel, SQLite or DuckDB file from Google
+          Drive using Open with → ParquetCat, or open a local file.
         </p>
         <div className="state-actions">
           <Link href="/" className="button button-primary">
@@ -277,10 +279,12 @@ function DriveDatasetView({
   onClose: () => void
   onLoaded: (name: string) => void
 }) {
+  const [snapshotConsent, setSnapshotConsent] = useState(false)
   const dataset = useDriveDataset({
     fileId,
     resourceKey,
     enabled: authConnected,
+    allowTabularSnapshot: snapshotConsent,
     getAccessToken,
     onAuthExpired,
   })
@@ -293,17 +297,87 @@ function DriveDatasetView({
     return <Viewer session={dataset.session} onClose={onClose} />
   }
 
+  if (dataset.status === 'consent' && dataset.metadata) {
+    const format = detectFormatFromDriveMetadata(
+      dataset.metadata.name,
+      dataset.metadata.mimeType,
+    )
+    const label = format ? formatLabel(format) : 'This'
+    const limit = config.limits.driveTabularSnapshotBytes
+    const tooLarge = dataset.metadata.size > limit
+    return (
+      <StateLayout hideFooter>
+        <p className="eyebrow">Google Drive · {label}</p>
+        <h1>Download this {label} file to open it</h1>
+        <p className="muted">
+          {dataset.metadata.name} is {formatBytes(dataset.metadata.size)}. Byte-range previews are
+          only available for Parquet files; ParquetCat will download the full file into this tab’s
+          memory for local processing. No dataset bytes are uploaded.
+        </p>
+        {tooLarge ? (
+          <div className="notice notice-error">
+            <AlertIcon />
+            <div>
+              <strong>This file is above the browser snapshot limit</strong>
+              <p>
+                Non-Parquet Google Drive files are limited to {formatBytes(limit)}. Download the
+                file and open it locally instead, or use a smaller file.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="notice notice-info">
+            <AlertIcon />
+            <div>
+              <strong>Explicit full download</strong>
+              <p>
+                Opening this {label} file downloads {formatBytes(dataset.metadata.size)} from Google
+                Drive into this tab’s memory. The cap is {formatBytes(limit)}.
+              </p>
+            </div>
+          </div>
+        )}
+        <div className="state-actions">
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={!authConnected || tooLarge || reconnecting}
+            onClick={() => setSnapshotConsent(true)}
+          >
+            Download and open in this tab
+          </button>
+          {!authConnected && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={onReconnect}
+              disabled={reconnecting}
+            >
+              {reconnecting ? 'Connecting…' : 'Reconnect Google Drive'}
+            </button>
+          )}
+          <button type="button" className="button button-quiet" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </StateLayout>
+    )
+  }
+
   if (dataset.status === 'loading') {
     return (
       <StateLayout hideFooter>
         <p className="eyebrow">Google Drive</p>
-        <h1>Verifying access and reading the footer…</h1>
+        <h1>
+          {snapshotConsent ? 'Downloading the full file…' : 'Verifying access and reading metadata…'}
+        </h1>
         <p className="muted">
-          ParquetCat calls Google Drive directly. File metadata is checked before any data range is
-          read.
+          {snapshotConsent
+            ? 'ParquetCat is downloading this file directly from Google Drive into this tab’s memory.'
+            : 'ParquetCat calls Google Drive directly. File metadata is checked before any data is read.'}
         </p>
         <div className="state-loading">
-          <span className="spinner" /> Reading Drive metadata
+          <span className="spinner" /> {snapshotConsent ? 'Downloading Drive file' : 'Reading Drive metadata'}
         </div>
         <button type="button" className="button button-secondary" onClick={onClose}>
           Close
@@ -318,7 +392,7 @@ function DriveDatasetView({
         <p className="eyebrow">Google Drive</p>
         <h1>{authConnected ? 'Preparing the file…' : 'Reconnect Google Drive'}</h1>
         <p className="muted">
-          The Drive file and any parsed metadata are kept. Reconnect to continue reading ranges.
+          The Drive file and any parsed metadata are kept. Reconnect to continue reading this file.
         </p>
         {dataset.error && <p className="inline-error">{dataset.error}</p>}
         <div className="state-actions">

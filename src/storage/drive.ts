@@ -1,6 +1,7 @@
 import { jitterDelay, parseRetryAfter, sleep, withTimeout } from '../utils/async.js'
 import { StorageError, type StorageTelemetry } from './types.js'
 import { HttpRangeFile } from './http.js'
+import { detectFormatFromDriveMetadata } from '../formats.js'
 
 export const DRIVE_API_ORIGIN = 'https://www.googleapis.com'
 export const DRIVE_FILE_FIELDS = [
@@ -73,6 +74,10 @@ export function isParquetDriveFile(name: string, mimeType: string): boolean {
   return mimeType === 'application/vnd.apache.parquet' || mimeType === 'application/x-parquet'
 }
 
+export function isSupportedDriveFile(name: string, mimeType: string): boolean {
+  return detectFormatFromDriveMetadata(name, mimeType) !== null
+}
+
 export function driveMetadataUrl(fileId: string): string {
   if (!isValidDriveId(fileId)) throw new StorageError('invalid-argument', 'Invalid Drive file ID.')
   const url = new URL(`${DRIVE_API_ORIGIN}/drive/v3/files/${encodeURIComponent(fileId)}`)
@@ -136,10 +141,10 @@ export function normalizeDriveMetadata(raw: DriveMetadataResponse): DriveFileMet
       'Google Drive shortcuts are not supported. Open the target file directly.',
     )
   }
-  if (!isParquetDriveFile(raw.name, raw.mimeType)) {
+  if (!isSupportedDriveFile(raw.name, raw.mimeType)) {
     throw new StorageError(
-      'invalid-argument',
-      'This file does not appear to be a Parquet file. ParquetCat only opens .parquet files read-only.',
+      'unsupported',
+      'This Google Drive file type is not supported. ParquetCat opens Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB files read-only.',
     )
   }
   if (raw.capabilities && raw.capabilities.canDownload === false) {

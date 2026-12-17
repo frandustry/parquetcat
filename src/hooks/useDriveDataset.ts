@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchDriveFileMetadata, type DriveFileMetadata } from '../storage/drive.js'
 import { isAuthError } from '../storage/types.js'
 import { openDriveDataset, type DatasetSession } from '../dataset/session.js'
+import { detectFormatFromDriveMetadata, isTabularFormat } from '../formats.js'
 import { errorMessage } from '../utils/errors.js'
 
 export interface DriveDatasetState {
-  status: 'idle' | 'loading' | 'ready' | 'error' | 'needs-auth'
+  status: 'idle' | 'loading' | 'consent' | 'ready' | 'error' | 'needs-auth'
   session: DatasetSession | null
   metadata: DriveFileMetadata | null
   error: string | null
@@ -16,17 +17,27 @@ export interface UseDriveDatasetOptions {
   fileId: string
   resourceKey: string | undefined
   enabled: boolean
+  /** Non-Parquet Drive files require an explicit full-file snapshot download. */
+  allowTabularSnapshot?: boolean
   getAccessToken: () => string
   onAuthExpired: () => void
 }
 
 /**
- * Loads Drive metadata then opens a range-backed dataset. Reconnecting after
- * an expiry does not recreate an already-open session; only failed loads are
- * retried automatically.
+ * Loads Drive metadata then opens a range-backed Parquet dataset or (after
+ * explicit consent) a full snapshot for other supported formats. Reconnecting
+ * after an expiry does not recreate an already-open session; only failed loads
+ * are retried automatically.
  */
 export function useDriveDataset(options: UseDriveDatasetOptions): DriveDatasetState {
-  const { fileId, resourceKey, enabled, getAccessToken, onAuthExpired } = options
+  const {
+    fileId,
+    resourceKey,
+    enabled,
+    allowTabularSnapshot = false,
+    getAccessToken,
+    onAuthExpired,
+  } = options
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<Omit<DriveDatasetState, 'retry'>>({
     status: enabled ? 'loading' : 'needs-auth',
@@ -86,6 +97,15 @@ export function useDriveDataset(options: UseDriveDatasetOptions): DriveDatasetSt
           resourceKey,
           signal: controller.signal,
         })
+        const format = detectFormatFromDriveMetadata(metadata.name, metadata.mimeType)
+        if (!format) {
+          throw new Error('This Google Drive file type is not supported.')
+        }
+        if (isTabularFormat(format) && !allowTabularSnapshot) {
+          if (controller.signal.aborted) return
+          setState({ status: 'consent', session: null, metadata, error: null })
+          return
+        }
         const session = await openDriveDataset({
           metadata,
           tokenProvider: getAccessToken,
@@ -112,7 +132,15 @@ export function useDriveDataset(options: UseDriveDatasetOptions): DriveDatasetSt
     })()
 
     return () => controller.abort()
-  }, [attempt, enabled, fileId, getAccessToken, onAuthExpired, resourceKey])
+  }, [
+    allowTabularSnapshot,
+    attempt,
+    enabled,
+    fileId,
+    getAccessToken,
+    onAuthExpired,
+    resourceKey,
+  ])
 
   return { ...state, retry }
 }

@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly VITE_READ_AHEAD_KIB?: string
   readonly VITE_MAX_CONCURRENT_REQUESTS?: string
   readonly VITE_DRIVE_SQL_SNAPSHOT_MIB?: string
+  readonly VITE_SQLITE_SNAPSHOT_MIB?: string
 }
 
 interface ImportMeta {
