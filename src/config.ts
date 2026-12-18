@@ -20,6 +20,7 @@ export const config = {
   companyName: 'FRANDUSTRY LIMITED',
   companyNumber: '16337907',
   companyJurisdiction: 'England and Wales',
+  supportEmail: (import.meta.env.VITE_SUPPORT_EMAIL || 'admin@frank-ruan.com').trim(),
   siteUrl: (import.meta.env.VITE_SITE_URL || 'https://parquetcat.frandustry.com').replace(/\/$/, ''),
   repositoryUrl: (
     import.meta.env.VITE_REPOSITORY_URL || 'https://github.com/frandustry/parquetcat'

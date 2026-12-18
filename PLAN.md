@@ -330,22 +330,23 @@ performance. Those remain manual verification items in
 `docs/google-drive-setup.md`, `docs/deployment.md` and `docs/feasibility.md`.
 
 
-### Multi-format verification log (2026-12-17)
+### Multi-format verification log (2026-12-18)
 
-Run in the development environment on branch `feat/multi-format` (not pushed at the time of this log):
+Run in the development environment on branch `feat/multi-format` before production deployment:
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` | Passed |
 | `npm run lint` | Passed |
-| `npm test` | 87 tests passed across 11 files |
+| `npm test` | 91 tests passed across 12 files |
 | `npm run build` | Passed; DuckDB, sql.js Wasm and extensions under 25 MiB per asset |
-| `npm run e2e` | 18 Playwright tests passed against the production build |
-| `npx wrangler deploy --dry-run` | Validated `dist` assets read (40 files); no deployment performed |
+| `npm run e2e` | 24 Playwright tests passed against the production build |
 
 E2E covers local CSV/TSV/JSON/NDJSON/Excel/SQLite/DuckDB open, preview, schema,
 table/worksheet switching, SQL query/export/cancel, read-only rejection, SQLite
-worker restart after cancellation, WCAG checks, and mocked Drive CSV snapshot
-consent. Live Drive non-Parquet download and real `.xlsx`/DuckDB files beyond
-synthetic fixtures still require manual verification by the owner; no changes
-were pushed and no MIME/Drive configuration was altered.
+worker restart after cancellation, CSV encoding edge cases (UTF-8 BOM, UTF-16LE,
+Latin-1, rejected encodings, invalid/empty files, special characters, a larger
+CSV), WCAG checks, legal/support link and mailto checks, and mocked Drive
+CSV/JSON snapshot consent. Live Drive non-Parquet downloads and real
+`.xlsx`/DuckDB files beyond synthetic fixtures still require manual verification
+by the owner.

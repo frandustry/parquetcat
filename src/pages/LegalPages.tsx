@@ -433,12 +433,20 @@ export function SupportPage() {
     >
       <h2>Getting help</h2>
       <p>
-        Use the project’s issue tracker at{' '}
+        Email{' '}
+        <a className="text-link" href={`mailto:${config.supportEmail}`}>
+          {config.supportEmail}
+        </a>{' '}
+        for support, privacy or legal questions. You can also use the project’s public issue
+        tracker at{' '}
         <a href={`${config.repositoryUrl}/issues`} target="_blank" rel="noopener noreferrer">
           {config.repositoryUrl}/issues
         </a>
-        . For security vulnerabilities, use GitHub Security Advisories rather than a public issue.
-        Do not attach real datasets, access tokens, Drive file IDs, screenshots containing personal
+        .
+      </p>
+      <p>
+        For security vulnerabilities, use GitHub Security Advisories rather than a public issue. Do
+        not attach real datasets, access tokens, Drive file IDs, screenshots containing personal
         data, or other credentials. A minimal synthetic Parquet or tabular file or error message is
         enough.
       </p>
@@ -457,6 +465,8 @@ export function SupportPage() {
           for Excel .xlsx are limited by the configured browser memory cap. Legacy .xls/.xlsb is
           unsupported. SQLite integers are represented as JavaScript numbers and CSV/JSON column
           types are inferred by DuckDB. DuckDB database files must be readable by DuckDB 1.4.3.
+          CSV/TSV supports UTF-8 (with or without BOM), UTF-16LE with BOM and Latin-1;
+          JSON/NDJSON must be UTF-8, and unsupported encodings are rejected.
         </li>
         <li>
           <strong>Encrypted Parquet files are unsupported.</strong> ParquetCat rejects encrypted

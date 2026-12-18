@@ -180,6 +180,9 @@ async function readSlice(file: Blob, start: number, end: number): Promise<Uint8A
  * The file bytes are never uploaded; only small local slices are inspected.
  */
 export async function detectLocalFormat(file: File): Promise<DatasetFormat> {
+  if (file.size === 0) {
+    throw new StorageError('invalid-argument', 'That file is empty.')
+  }
   const extension = lowerExtension(file.name)
   if (extension === 'xls' || extension === 'xlsb') {
     throw new StorageError(

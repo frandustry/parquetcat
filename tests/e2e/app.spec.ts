@@ -161,6 +161,29 @@ test.describe('local viewer', () => {
   })
 })
 
+test.describe('legal and support pages', () => {
+  test('links resolve to the right pages and Support shows a mailto email', async ({ page }) => {
+    await page.goto('/support')
+    await expect(page.getByRole('heading', { name: 'Support and known limitations' })).toBeVisible()
+    const email = page.locator('a[href^="mailto:"]').first()
+    await expect(email).toBeVisible()
+    await expect(email).toHaveAttribute('href', 'mailto:admin@frank-ruan.com')
+    await expect(email).toHaveText('admin@frank-ruan.com')
+
+    await page.getByRole('link', { name: 'Privacy', exact: true }).last().click()
+    await expect(page).toHaveURL(/\/privacy$/)
+    await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Terms', exact: true }).click()
+    await expect(page).toHaveURL(/\/terms$/)
+    await expect(page.getByRole('heading', { name: 'Terms of Service' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Support', exact: true }).click()
+    await expect(page).toHaveURL(/\/support$/)
+    await expect(page.getByRole('heading', { name: 'Support and known limitations' })).toBeVisible()
+  })
+})
+
 test.describe('local tabular formats', () => {
   const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url).pathname
 
@@ -376,6 +399,139 @@ test.describe('local tabular formats', () => {
   })
 })
 
+test.describe('tabular edge cases', () => {
+  async function uploadBuffer(
+    page: Page,
+    name: string,
+    mimeType: string,
+    buffer: Buffer,
+  ): Promise<void> {
+    await page.goto('/')
+    await page.locator('#file-input').setInputFiles({ name, mimeType, buffer })
+  }
+
+  async function expectOpenError(page: Page, pattern: RegExp): Promise<void> {
+    await expect(page.getByRole('heading', { name: 'This file could not be opened' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.locator('.notice-error')).toContainText(pattern)
+  }
+
+  test('rejects empty files and invalid CSV/JSON with controlled errors', async ({ page }) => {
+    await uploadBuffer(page, 'empty.csv', 'text/csv', Buffer.alloc(0))
+    await expect(page.getByText('That file is empty.')).toBeVisible()
+
+    await uploadBuffer(page, 'broken.json', 'application/json', Buffer.from('{"id":'))
+    await expectOpenError(page, /JSON|syntax|parse|malformed/i)
+
+    await uploadBuffer(
+      page,
+      'binary.csv',
+      'text/csv',
+      Buffer.from([0x69, 0x64, 0x00, 0x80, 0xff]),
+    )
+    await expectOpenError(page, /not valid UTF-8|convert it to UTF-8/i)
+
+    await uploadBuffer(
+      page,
+      'utf16be.csv',
+      'text/csv',
+      Buffer.from([0xfe, 0xff, 0x00, 0x69, 0x00, 0x64]),
+    )
+    await expectOpenError(page, /UTF-16BE/i)
+
+    await uploadBuffer(page, 'cp1252.csv', 'text/csv', Buffer.from([0x69, 0x64, 0x0a, 0x80, 0x0a]))
+    await expectOpenError(page, /could not be decoded as UTF-8/i)
+  })
+
+  test('handles special characters and UTF-8 BOM CSV data', async ({ page }) => {
+    const csv = [
+      'id,text',
+      '1,"hello, ""world""',
+      'line2 — café 東京"',
+      '2,"quote ""x"""',
+      '',
+    ].join('\n')
+    await uploadBuffer(page, 'special.csv', 'text/csv', Buffer.from(csv, 'utf8'))
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await page.locator('#sql-editor').fill('SELECT text FROM dataset WHERE id = 1;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('café 東京', { timeout: 20_000 })
+    await expect(page.locator('.query-result')).toContainText('world')
+
+    const bomCsv = '\uFEFFid,name\n1,BOM User\n'
+    await uploadBuffer(page, 'bom.csv', 'text/csv', Buffer.from(bomCsv, 'utf8'))
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-viewport')).toContainText('BOM User', { timeout: 30_000 })
+  })
+
+  test('decodes UTF-16LE and Latin-1 CSV files', async ({ page }) => {
+    const utf16 = Buffer.from('\uFEFFid,name\n1,José\n', 'utf16le')
+    await uploadBuffer(page, 'utf16le.csv', 'text/csv', utf16)
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await expect(page.locator('.notice-warning')).toContainText(/UTF-16LE/i)
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-viewport')).toContainText('José', { timeout: 30_000 })
+
+    const latin1 = Buffer.from('id,name\n1,André\n', 'latin1')
+    await uploadBuffer(page, 'latin1.csv', 'text/csv', latin1)
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await expect(page.locator('.notice-warning')).toContainText(/Latin-1/i)
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-viewport')).toContainText('André', { timeout: 30_000 })
+  })
+
+  test('handles JSON unicode/escaped content and a larger CSV file', async ({ page }) => {
+    const json = JSON.stringify([
+      { id: 1, text: 'café 東京 "quoted"\nnext line', tags: ['a', 'b'] },
+      { id: 2, text: 'emoji 😺', tags: [] },
+    ])
+    await uploadBuffer(page, 'special.json', 'application/json', Buffer.from(json, 'utf8'))
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await page.locator('#sql-editor').fill('SELECT text FROM dataset WHERE id = 2;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('emoji 😺', { timeout: 20_000 })
+
+    const bomJson = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from(json, 'utf8'),
+    ])
+    await uploadBuffer(page, 'bom.json', 'application/json', bomJson)
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-viewport')).toContainText('emoji 😺', { timeout: 30_000 })
+
+    const rows = ['id,name,value']
+    for (let index = 0; index < 25_000; index += 1) {
+      rows.push(`${index},user-${index},${index * 1.5}`)
+    }
+    await uploadBuffer(page, 'large.csv', 'text/csv', Buffer.from(rows.join('\n'), 'utf8'))
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    await expect(page.locator('.file-facts')).toContainText('25,000')
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await page.locator('#sql-editor').fill('SELECT COUNT(*) AS total FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('25000', { timeout: 20_000 })
+  })
+})
+
 test.describe('Google Drive integration (mocked API)', () => {
   let mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined; url: string }>
   let metadataRequests: string[]
@@ -588,10 +744,11 @@ test.describe('Google Drive integration (mocked API)', () => {
 })
 
 test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
-  const CSV_FIXTURE = new URL('../fixtures/sample.csv', import.meta.url).pathname
-
-  test('requires explicit full-download consent before opening a Drive CSV', async ({ page }) => {
-    const fixture = await readFile(CSV_FIXTURE)
+  async function verifyDriveTabular(
+    page: Page,
+    options: { fixtureName: string; driveName: string; mimeType: string; label: string; cell: string },
+  ): Promise<void> {
+    const fixture = await readFile(new URL(`../fixtures/${options.fixtureName}`, import.meta.url).pathname)
     const origin = 'http://127.0.0.1:4173'
     const mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined }> = []
     let metadataRequests = 0
@@ -649,10 +806,10 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
           status: 206,
           headers: {
             ...cors,
-            'Content-Type': 'text/csv',
+            'Content-Type': options.mimeType,
             'Content-Range': `bytes ${start}-${end}/${fixture.length}`,
             'Content-Length': String(end - start + 1),
-            ETag: '"e2e-csv-v1"',
+            ETag: `"e2e-${options.fixtureName}"`,
           },
           body: fixture.subarray(start, end + 1),
         })
@@ -665,12 +822,12 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
         headers: { ...cors, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: DRIVE_FILE_ID,
-          name: 'drive-sample.csv',
-          mimeType: 'text/csv',
+          name: options.driveName,
+          mimeType: options.mimeType,
           size: String(fixture.length),
           version: '1',
           md5Checksum: '0'.repeat(32),
-          modifiedTime: '2026-12-17T00:00:00.000Z',
+          modifiedTime: '2026-12-18T00:00:00.000Z',
           trashed: false,
           capabilities: { canDownload: true },
         }),
@@ -682,13 +839,13 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
         ids: [DRIVE_FILE_ID],
         action: 'open',
         userId: 'e2e-user',
-        resourceKeys: { [DRIVE_FILE_ID]: 'resource_key_csv' },
+        resourceKeys: { [DRIVE_FILE_ID]: 'resource_key_tabular' },
       }),
     )
     await page.goto(`/open?state=${state}`)
     await page.getByRole('button', { name: 'Connect Google Drive' }).click()
     await expect(
-      page.getByRole('heading', { name: 'Download this CSV file to open it' }),
+      page.getByRole('heading', { name: `Download this ${options.label} file to open it` }),
     ).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('Explicit full download')).toBeVisible()
     expect(metadataRequests).toBeGreaterThan(0)
@@ -698,22 +855,42 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
     await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
       timeout: 45_000,
     })
-    await expect(page.locator('.viewer-file-title')).toContainText('drive-sample.csv')
+    await expect(page.locator('.viewer-file-title')).toContainText(options.driveName)
     await expect(page.getByText(/Non-Parquet Drive files are downloaded in full/i)).toBeVisible()
     expect(mediaRequests.length).toBeGreaterThan(0)
     for (const request of mediaRequests) {
       expect(request.authorization).toBe(`Bearer ${TOKEN}`)
-      expect(request.resourceKey).toBe(`${DRIVE_FILE_ID}/resource_key_csv`)
+      expect(request.resourceKey).toBe(`${DRIVE_FILE_ID}/resource_key_tabular`)
     }
 
     await page.getByRole('tab', { name: 'Data' }).click()
     await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.locator('.data-grid-viewport')).toContainText('Alice')
+    await expect(page.locator('.data-grid-viewport')).toContainText(options.cell)
     const storage = await page.evaluate(() => ({
       local: { ...localStorage },
       session: { ...sessionStorage },
       cookies: document.cookie,
     }))
     expect(JSON.stringify(storage)).not.toContain(TOKEN)
+  }
+
+  test('requires explicit full-download consent before opening a Drive CSV', async ({ page }) => {
+    await verifyDriveTabular(page, {
+      fixtureName: 'sample.csv',
+      driveName: 'drive-sample.csv',
+      mimeType: 'text/csv',
+      label: 'CSV',
+      cell: 'Alice',
+    })
+  })
+
+  test('requires explicit full-download consent before opening a Drive JSON', async ({ page }) => {
+    await verifyDriveTabular(page, {
+      fixtureName: 'sample.json',
+      driveName: 'drive-sample.json',
+      mimeType: 'application/json',
+      label: 'JSON',
+      cell: 'Alice',
+    })
   })
 })

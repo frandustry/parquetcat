@@ -1,3 +1,4 @@
+import { StorageError } from '../../storage/types.js'
 import type { PreviewRequest, PreviewResult } from '../parquet/types.js'
 import type { SqlExecutionEngine, SqlEngineKind } from '../sql/types.js'
 import type { DatasetTable, TabularColumn } from './types.js'
@@ -68,6 +69,14 @@ export async function createDuckDbTabularBackend(
     return new DuckDbTabularBackend(engine, options.format)
   } catch (error) {
     await engine.close().catch(() => undefined)
+    const message = error instanceof Error ? error.message : String(error)
+    if (/Invalid unicode|not latin-1 encoded/i.test(message)) {
+      throw new StorageError(
+        'unsupported',
+        'This CSV/TSV file could not be decoded as UTF-8, UTF-16LE or Latin-1. Convert it to UTF-8 and try again.',
+        { cause: error },
+      )
+    }
     throw error
   }
 }

@@ -140,6 +140,10 @@ limit the blast radius.
 - CSV/TSV/JSON/NDJSON/XLSX are read by DuckDB-Wasm using pinned signed
   extensions. Autoinstall/autoload and HTTP filesystem are disabled, and external
   URL literals in SQL are rejected. Types are inferred and warnings are shown.
+- CSV/TSV encoding is detected from a bounded byte sample: UTF-8 (including BOM),
+  UTF-16LE with BOM and Latin-1 are supported; UTF-16BE, UTF-32, binary/NUL
+  content and non-Latin-1 legacy encodings are rejected with controlled errors.
+  JSON/NDJSON must be UTF-8.
 - DuckDB database files are attached `READ_ONLY` as alias `source_db`; only
   tables/views are listed and SQL is still wrapped as read-only. Storage version
   compatibility is limited to DuckDB 1.4.3 and newer files fail closed.

@@ -1,0 +1,1 @@
+Local-first viewer and SQL workspace for Parquet, CSV and JSON files. Inspect metadata, preview data and run read-only SQL in your browser.

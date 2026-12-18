@@ -4,6 +4,7 @@ import ehWorkerUrl from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?ur
 import { loadDuckDbWasm } from './assets.js'
 import type { Cell, PreviewColumnType, PreviewRequest, PreviewResult } from '../parquet/types.js'
 import type { DatasetTable, TabularColumn, TabularFormat } from '../tabular/types.js'
+import type { TextEncoding } from '../tabular/encoding.js'
 import type {
   ExportFormat,
   SqlColumn,
@@ -36,12 +37,15 @@ interface TabularSourceState {
   tables: DatasetTable[]
   active: DatasetTable | null
   attachedAlias: string | null
+  encoding: TextEncoding
 }
 
 export interface TabularLoadOptions {
   format: TabularFormat
   /** Sheet names for .xlsx workbooks, in workbook order. */
   sheetNames?: string[]
+  /** Detected text encoding for CSV/TSV (default UTF-8). */
+  encoding?: TextEncoding
 }
 
 export class DuckDbEngine implements SqlExecutionEngine {
@@ -294,6 +298,7 @@ export class DuckDbEngine implements SqlExecutionEngine {
       tables,
       active: null,
       attachedAlias,
+      encoding: options.encoding ?? 'utf-8',
     }
     await this.selectTabularTable(tables[0]!.id)
     return tables
@@ -362,10 +367,11 @@ export class DuckDbEngine implements SqlExecutionEngine {
       selectFrom = `${quoteIdent(alias)}.${quoteIdent(table.schema ?? 'main')}.${quoteIdent(table.name)}`
     } else if (state.format === 'xlsx') {
       selectFrom = `read_xlsx('${path}', sheet = '${sqlString(table.name)}')`
-    } else if (state.format === 'csv') {
-      selectFrom = `read_csv_auto('${path}')`
-    } else if (state.format === 'tsv') {
-      selectFrom = `read_csv_auto('${path}', delim='\\t')`
+    } else if (state.format === 'csv' || state.format === 'tsv') {
+      const options: string[] = []
+      if (state.format === 'tsv') options.push(`delim='\\t'`)
+      if (state.encoding !== 'utf-8') options.push(`encoding='${state.encoding}'`)
+      selectFrom = `read_csv_auto('${path}'${options.length > 0 ? `, ${options.join(', ')}` : ''})`
     } else {
       selectFrom = `read_json_auto('${path}')`
     }

@@ -56,7 +56,9 @@ These are deliberate and documented in the UI:
   `.xls`/`.xlsb` is unsupported. SQLite integers are JavaScript numbers (precision
   beyond ±2^53 may be lost); DuckDB database files must be compatible with
   DuckDB 1.4.3 storage. CSV/JSON/Excel column types are inferred and documented in
-  the UI.
+  the UI. CSV/TSV supports UTF-8 (with or without BOM), UTF-16LE with BOM and
+  Latin-1; JSON/NDJSON must be UTF-8; unsupported encodings are rejected with a
+  controlled error.
 - **Encrypted Parquet files are rejected.**
 - **Google Drive shortcuts are not followed.** Open the target file.
 - **Google Workspace exports and Google Picker browsing are not implemented.**

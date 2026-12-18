@@ -24,6 +24,12 @@ import type {
   TabularFormat,
 } from '../engines/tabular/types.js'
 import { readXlsxSheetNames } from '../engines/tabular/xlsx.js'
+import {
+  detectCsvEncodingForFile,
+  detectCsvEncodingFromSample,
+  validateJsonEncodingForFile,
+  validateJsonEncodingSample,
+} from '../engines/tabular/encoding.js'
 import { formatLabel } from '../formats.js'
 import type {
   AnyDatasetInfo,
@@ -226,6 +232,7 @@ class TabularSession implements DatasetSession {
 interface BackendResult {
   backend: TabularBackend
   tables: DatasetTable[]
+  extraWarnings: string[]
 }
 
 async function backendForLocal(
@@ -241,7 +248,7 @@ async function backendForLocal(
       signal,
     )
     const backend = await createSqliteTabularBackend(bytes)
-    return { backend, tables: backend.listTables() }
+    return { backend, tables: backend.listTables(), extraWarnings: [] }
   }
   if (format === 'xlsx') {
     const bytes = await readLocalBytes(
@@ -255,13 +262,22 @@ async function backendForLocal(
       { kind: 'local', file },
       { format, sheetNames },
     )
-    return { backend, tables: backend.listTables() }
+    return { backend, tables: backend.listTables(), extraWarnings: [] }
+  }
+  let encoding: 'utf-8' | 'utf-16' | 'latin-1' | undefined
+  const extraWarnings: string[] = []
+  if (format === 'csv' || format === 'tsv') {
+    const detected = await detectCsvEncodingForFile(file, signal)
+    encoding = detected.encoding
+    if (detected.warning) extraWarnings.push(detected.warning)
+  } else if (format === 'json' || format === 'ndjson') {
+    await validateJsonEncodingForFile(file, signal)
   }
   const backend = await createDuckDbTabularBackend(
     { kind: 'local', file },
-    { format },
+    { format, ...(encoding ? { encoding } : {}) },
   )
-  return { backend, tables: backend.listTables() }
+  return { backend, tables: backend.listTables(), extraWarnings }
 }
 
 async function backendForSnapshot(
@@ -270,15 +286,28 @@ async function backendForSnapshot(
 ): Promise<BackendResult> {
   if (format === 'sqlite') {
     const backend: SqliteTabularBackend = await createSqliteTabularBackend(bytes)
-    return { backend, tables: backend.listTables() }
+    return { backend, tables: backend.listTables(), extraWarnings: [] }
   }
   let sheetNames: string[] | undefined
   if (format === 'xlsx') sheetNames = await xlsxSheetNames(bytes)
+  let encoding: 'utf-8' | 'utf-16' | 'latin-1' | undefined
+  const extraWarnings: string[] = []
+  if (format === 'csv' || format === 'tsv') {
+    const detected = detectCsvEncodingFromSample(bytes)
+    encoding = detected.encoding
+    if (detected.warning) extraWarnings.push(detected.warning)
+  } else if (format === 'json' || format === 'ndjson') {
+    validateJsonEncodingSample(bytes)
+  }
   const backend: DuckDbTabularBackend = await createDuckDbTabularBackend(
     { kind: 'snapshot', bytes },
-    sheetNames ? { format, sheetNames } : { format },
+    {
+      format,
+      ...(sheetNames ? { sheetNames } : {}),
+      ...(encoding ? { encoding } : {}),
+    },
   )
-  return { backend, tables: backend.listTables() }
+  return { backend, tables: backend.listTables(), extraWarnings }
 }
 
 export async function openLocalTabularDataset(
@@ -310,7 +339,7 @@ export async function openLocalTabularDataset(
       activeTable: active,
       engine: backendResult.backend.engineKind,
       engineLabel: backendResult.backend.engineLabel,
-      warnings: formatWarnings(format, 'local'),
+      warnings: [...formatWarnings(format, 'local'), ...backendResult.extraWarnings],
       attachedAs: backendResult.backend.attachedAs,
     }
     diagnostics.recordSnapshot({
@@ -419,7 +448,7 @@ export async function openDriveTabularDataset(
       activeTable: active,
       engine: backendResult.backend.engineKind,
       engineLabel: backendResult.backend.engineLabel,
-      warnings: formatWarnings(options.format, 'drive'),
+      warnings: [...formatWarnings(options.format, 'drive'), ...backendResult.extraWarnings],
       attachedAs: backendResult.backend.attachedAs,
     }
     return new TabularSession({

@@ -1,8 +1,9 @@
 # Google Drive setup
 
 This guide configures a development or production deployment of ParquetCat for
-Google Drive. ParquetCat does not ship credentials and has not been submitted to
-the Google Workspace Marketplace.
+Google Drive. ParquetCat does not ship credentials. The app is published on the
+Google Workspace Marketplace™; changes to Drive UI Integration and the store
+listing require the manual Google Cloud Console steps below.
 
 Official references:
 
@@ -39,43 +40,97 @@ Official references:
    VITE_GOOGLE_CLIENT_ID=1234567890-abc...apps.googleusercontent.com
    VITE_SITE_URL=https://parquetcat.frandustry.com
    VITE_REPOSITORY_URL=https://github.com/frandustry/parquetcat
+   VITE_SUPPORT_EMAIL=admin@frank-ruan.com
    ```
 
 6. Rebuild and deploy. The client ID is public configuration.
 
 ## 2. Drive UI Integration
 
-In Google Cloud Console, configure **Drive UI Integration** (Google Workspace
-Marketplace → Drive app):
+In Google Cloud Console, open **Google Drive API → Drive UI Integration** (or the
+Drive app section reachable from **Google Workspace Marketplace SDK → App
+Configuration**) and configure these fields.
 
-- **Application name:** ParquetCat
-- **Open URL:** `https://parquetcat.frandustry.com/open`
-- **Default file extensions:**
-  `parquet,csv,tsv,tab,json,ndjson,jsonl,xlsx,sqlite,sqlite3,db,duckdb,ddb`
-- **Default MIME types:**
-  `application/vnd.apache.parquet,text/csv,text/tab-separated-values,application/json,application/x-ndjson,application/ndjson,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.sqlite3,application/x-sqlite3`
-- Do **not** add `application/octet-stream`: that would offer ParquetCat for every
-  binary file. DuckDB `.duckdb`/`.ddb` and legacy `.db` files rely on the
-  extension list; `.xls`/`.xlsb` are intentionally unsupported.
-- **Secondary MIME types/extensions:** leave empty. ParquetCat does not export
-  Google Workspace documents.
-- **Open with:** enabled.
-- **New/Importing:** disabled. ParquetCat is read-only and cannot create a file.
-- **Shortcuts:** ParquetCat intentionally rejects shortcuts; do not claim support.
-- **OAuth client IDs (if shown):** select/enter the Web OAuth client ID.
-- If the console requires a verification or branding review, complete it in the
-  project owner's account. **Do not submit for review without explicit approval
-  from the product owner.**
+### Core configuration for the Marketplace review (Parquet, CSV, JSON)
+
+| Field | Value |
+|---|---|
+| Application name | `ParquetCat` |
+| Open URL | `https://parquetcat.frandustry.com/open` |
+| Default MIME types | `application/vnd.apache.parquet,text/csv,application/json` |
+| Default file extensions | `parquet,csv,json` |
+| Secondary MIME types | *(leave empty)* |
+| Secondary file extensions | *(leave empty)* |
+| Open with | enabled |
+| Creating files / New URL | disabled |
+| Importing | disabled |
+| Shared drives support | optional; enable only if shared-drive files are tested |
+| OAuth client IDs (if shown) | select the Web OAuth client ID |
+
+Why these values:
+
+- `application/vnd.apache.parquet` is the IANA-registered Parquet media type
+  (`parquet` extension). ParquetCat also accepts the common legacy alias
+  `application/x-parquet` in file metadata, but the Drive UI form should use the
+  registered standard type. Do not add `application/octet-stream`: Drive may use
+  that generic type for unknown files, and registering it would offer ParquetCat
+  for unrelated binaries.
+- `text/csv` is the IANA-registered CSV type (`csv` extension). Do not add
+  `application/vnd.ms-excel` (it is associated with legacy `.xls` workbooks,
+  which ParquetCat rejects) or `text/plain` (too broad). A CSV uploaded through
+  an API with a non-standard MIME type may need to be re-uploaded with
+  `text/csv`; the extension field covers the normal `.csv` filename.
+- `application/json` is the IANA-registered JSON type (`json` extension). Do not
+  add `text/plain` or `application/octet-stream`; non-standard JSON aliases are
+  not needed for files uploaded with a `.json` filename.
+- Leave Secondary MIME types and Secondary file extensions empty: ParquetCat
+  does not convert or export Google Docs/Sheets/Slides files (the app rejects
+  Drive launch state containing `exportIds`), and Importing is disabled. Adding
+  Workspace conversion types would create a menu entry that cannot work.
+
+### Additional implemented formats (optional for Drive Open with)
+
+ParquetCat also opens TSV, NDJSON/JSONL, Excel `.xlsx`, SQLite and DuckDB files.
+If you want Drive's **Open with** menu to expose all of them, add these values to
+the **Default** fields (not Secondary):
+
+| Format | Default MIME type | Default file extensions |
+|---|---|---|
+| TSV | `text/tab-separated-values` | `tsv,tab` |
+| Excel `.xlsx` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `xlsx` |
+| SQLite | `application/vnd.sqlite3` | `sqlite,sqlite3,db` |
+| NDJSON / JSONL | *(no IANA-registered type; rely on extension)* | `ndjson,jsonl` |
+| DuckDB | *(no IANA-registered type; rely on extension)* | `duckdb,ddb` |
+
+If the console requires a MIME value for NDJSON, only add a narrow value such as
+`application/x-ndjson` if it accepts it and a real Drive file reports that type;
+never add `application/octet-stream`. `.db` is treated as SQLite on Drive;
+use `.duckdb` or `.ddb` for DuckDB files. Legacy `.xls`/`.xlsb` are intentionally
+unsupported and must not be listed.
+
+After saving, allow time for Drive to propagate the integration (minutes to
+hours; icons can take up to 24 hours). Re-check the real metadata returned by
+`files.get` for each format in a test account and verify the Open with menu on a
+file of each type.
+
+### Marketplace SDK and OAuth checks
 
 Marketplace SDK **App Configuration** must list the same two OAuth scopes as the
-OAuth consent screen. `drive.install` is what registers ParquetCat in the
-user's Drive “Open with” menu when they authorize the app. Drive-only apps do
-not have Marketplace “Draft Testers”; to test before a public listing is
-approved, authorize the app once with both scopes using the test Google account.
-Drive propagates the integration asynchronously, sometimes only after a few
-hours (icons can take up to 24 hours). A public Marketplace listing still
-requires a complete Store Listing and Google review before other users can find
-or install it.
+OAuth consent screen:
+
+```text
+https://www.googleapis.com/auth/drive.file
+https://www.googleapis.com/auth/drive.install
+```
+
+`drive.install` is non-sensitive and registers ParquetCat in the user's Google
+Drive™ “Open with” menu; it grants no file access. `drive.file` allows reading
+only files opened with the app. Do not add broader scopes such as
+`drive.readonly` or `drive`.
+
+Drive-only apps do not have Marketplace “Draft Testers”. To test before a public
+listing change is approved, authorize the app once with both scopes using the
+test Google account. Public listing changes may require Google review.
 
 Drive appends a URL-encoded `state` query to the Open URL. ParquetCat expects the
 normal app-specific payload:
@@ -167,7 +222,7 @@ custom filesystem for DuckDB-Wasm, this can be revisited.
 
 ## 6. OAuth verification and Marketplace
 
-Marketplace listing requirements change. Before any submission:
+Marketplace listing requirements change. Before any listing change or submission:
 
 - Complete the OAuth consent screen branding and verification requirements for
   the requested scope.
