@@ -358,7 +358,7 @@ by the owner.
   `origin/main`; Cloudflare Workers Builds deployed the new production bundle
   (`assets/index-BDP5GVQE.js`).
 - Verified live `/`, `/privacy`, `/terms`, `/support` return HTTP 200; the live
-  Support page displays `mailto:admin@frank-ruan.com`; live local CSV, JSON and
+  Support page displays `mailto:admin@frandustry.com`; live local CSV, JSON and
   Parquet files opened with previews, and CSV SQL returned the expected row
   count. Production CSP/security headers and the Excel DuckDB extension endpoint
   were checked.
@@ -366,4 +366,4 @@ by the owner.
   made from the development environment; the owner must apply the checklist in
   `docs/marketplace-review-response.md` and verify real Drive Open with flows.
 - Support email inbox delivery could not be verified programmatically; MX records
-  for `frank-ruan.com` resolve to Google Workspace. Owner confirmation is required.
+  for `frandustry.com` resolve to Google Workspace. Owner confirmation is required.

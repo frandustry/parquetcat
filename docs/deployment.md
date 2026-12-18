@@ -76,7 +76,7 @@ Public build-time values only:
 | `VITE_GOOGLE_CLIENT_ID` | For Drive | Public OAuth Web client ID |
 | `VITE_REPOSITORY_URL` | No | Source link used in the legal/support pages |
 | `VITE_SITE_URL` | No | Canonical site URL |
-| `VITE_SUPPORT_EMAIL` | No | Public support email on the Support page, default `admin@frank-ruan.com` |
+| `VITE_SUPPORT_EMAIL` | No | Public support email on the Support page, default `admin@frandustry.com` |
 | `VITE_CACHE_MIB` | No | Range cache limit, default 64 |
 | `VITE_READ_AHEAD_KIB` | No | Read-ahead for reads ≥4 KiB, default 256 |
 | `VITE_MAX_CONCURRENT_REQUESTS` | No | Range request concurrency, default 4 |

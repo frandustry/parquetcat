@@ -40,7 +40,7 @@ Official references:
    VITE_GOOGLE_CLIENT_ID=1234567890-abc...apps.googleusercontent.com
    VITE_SITE_URL=https://parquetcat.frandustry.com
    VITE_REPOSITORY_URL=https://github.com/frandustry/parquetcat
-   VITE_SUPPORT_EMAIL=admin@frank-ruan.com
+   VITE_SUPPORT_EMAIL=admin@frandustry.com
    ```
 
 6. Rebuild and deploy. The client ID is public configuration.

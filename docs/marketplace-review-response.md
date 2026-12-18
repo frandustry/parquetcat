@@ -17,7 +17,7 @@ the listing for review until those steps are complete.
     the end of the Detailed Description: `Google Drive™ is a trademark of Google
     LLC.`
 - Support page (`/support`) now displays a visible clickable support email:
-  `admin@frank-ruan.com` (configurable with `VITE_SUPPORT_EMAIL`).
+  `admin@frandustry.com` (configurable with `VITE_SUPPORT_EMAIL`).
   Privacy (`/privacy`), Terms (`/terms`) and Support (`/support`) routes were
   checked by the automated E2E test suite.
 - CSV/JSON support and the previously implemented multi-format support were
@@ -76,12 +76,12 @@ production OAuth Web client and Marketplace SDK configuration).
 5. **Production verification**:
    - Confirm the Cloudflare Workers build from `main` succeeds.
    - Confirm `/privacy`, `/terms`, `/support` return the correct pages and the
-     Support page shows `mailto:admin@frank-ruan.com`.
+     Support page shows `mailto:admin@frandustry.com`.
    - Test local CSV/JSON/Parquet open, preview and SQL in production.
    - Test Google Drive Open with for Parquet, CSV and JSON with a test account.
 6. **Support email confirmation**:
-   - Confirm `admin@frank-ruan.com` is an active, monitored inbox (MX records
-     for `frank-ruan.com` resolve to Google Workspace, but inbox delivery cannot
+   - Confirm `admin@frandustry.com` is an active, monitored inbox (MX records
+     for `frandustry.com` resolve to Google Workspace, but inbox delivery cannot
      be proven from the repository). If a different company address is required,
      set `VITE_SUPPORT_EMAIL`, rebuild and redeploy before submitting.
 
@@ -106,7 +106,7 @@ review:
 
 2. **Support contact:** We updated https://parquetcat.frandustry.com/support to
    display a visible, clickable support email address
-   (admin@frank-ruan.com). The Privacy Policy
+   (admin@frandustry.com). The Privacy Policy
    (https://parquetcat.frandustry.com/privacy), Terms of Service
    (https://parquetcat.frandustry.com/terms) and Support page links were
    verified. No backend, contact form or additional data collection was added.
@@ -127,4 +127,4 @@ Please let us know if any further information is needed.
 Best regards,
 FRANDUSTRY LIMITED
 ParquetCat Support
-admin@frank-ruan.com
+admin@frandustry.com

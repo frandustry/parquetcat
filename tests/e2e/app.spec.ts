@@ -167,8 +167,8 @@ test.describe('legal and support pages', () => {
     await expect(page.getByRole('heading', { name: 'Support and known limitations' })).toBeVisible()
     const email = page.locator('a[href^="mailto:"]').first()
     await expect(email).toBeVisible()
-    await expect(email).toHaveAttribute('href', 'mailto:admin@frank-ruan.com')
-    await expect(email).toHaveText('admin@frank-ruan.com')
+    await expect(email).toHaveAttribute('href', 'mailto:admin@frandustry.com')
+    await expect(email).toHaveText('admin@frandustry.com')
 
     await page.getByRole('link', { name: 'Privacy', exact: true }).last().click()
     await expect(page).toHaveURL(/\/privacy$/)
