@@ -156,9 +156,12 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
    integration, then open a small `.parquet` file in Drive → right-click →
    **Open with → ParquetCat**.
 2. Confirm the page is `/open?state=…`, the state is parsed, and the overview
-   loads. For non-Parquet formats, confirm an explicit full-download consent card
-   appears before any media request and that the configured snapshot cap is
-   enforced. For Parquet, confirm only range requests are made.
+   loads. Parquet and CSV/TSV/JSON/NDJSON previews should use byte-range requests
+   only; for CSV/TSV/JSON/NDJSON confirm the initial request is bounded (512 KiB
+   chunk) and paging fetches more chunks on demand. For Excel/SQLite/DuckDB,
+   confirm an explicit full-download consent card appears before any media
+   request and that the configured snapshot cap is enforced. Drive SQL requires
+   explicit snapshot consent for every format.
 3. In browser devtools, confirm:
    - `GET https://www.googleapis.com/drive/v3/files/{id}?fields=…` for metadata;
    - `GET …?alt=media` with `Range: bytes=…`;
@@ -172,8 +175,10 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
    its footer/header ranges are read.
 5. In **Diagnostics**, confirm HTTP request count, actual bytes received and cache
    hit rate. Metadata requests are excluded from the range-request metrics (the
-   UI states this). For non-Parquet formats, confirm the dataset-loading section
-   and that Drive snapshot chunks appear in the range log.
+   UI states this). For streaming CSV/TSV/JSON/NDJSON previews, confirm bounded
+   range chunks appear as paging continues. After loading a Drive SQL snapshot or
+   opening Excel/SQLite/DuckDB, confirm the dataset-loading section and snapshot
+   chunks appear in the range log.
 6. Wait for token expiry or simulate a 401; the viewer must keep the file open,
    show an expired banner, and allow reconnect + retry.
 7. Test a file shared by link that provides a resource key. Because the token
@@ -181,8 +186,8 @@ Only `action: "open"` is accepted. `ids` must contain 1–20 valid Drive file ID
    `Content-Range` is exposed. Do not claim it was verified until you have done
    this.
 8. Test an inaccessible or revoked file (403/404), a trashed file, a shortcut,
-   a non-Parquet file, and a file whose owner disabled downloads. All should show
-   controlled errors.
+   an unsupported file type (for example `.png` or `.xls`), and a file whose owner
+   disabled downloads. All should show controlled errors.
 9. Test multiple selected files; ParquetCat shows a file tab per ID and keeps one
    active session at a time.
 10. Verify that no Drive write, rename, share or delete request occurs.
@@ -233,9 +238,10 @@ Marketplace listing requirements change. Before any listing change or submission
 - Explain the scopes accurately: `drive.file` grants read access to files
   opened with ParquetCat; `drive.install` only adds ParquetCat to Drive's “Open
   with” menu and grants no file access.
-- Explain that Parquet uses byte ranges while other supported Drive formats are
-  downloaded in full only after explicit consent under a size cap, processed
-  locally, and never uploaded to the app host.
+- Explain that Parquet and CSV/TSV/JSON/NDJSON previews use byte ranges, while
+  Excel/SQLite/DuckDB Drive files and Drive SQL snapshots are downloaded in full
+  only after explicit consent under a size cap, processed locally, and never
+  uploaded to the app host.
 - Do not claim certifications, audits or capabilities that are not implemented.
 - Obtain explicit owner approval before submitting.
 
@@ -250,8 +256,9 @@ to provide.
 | 401 after consent | Token expired/revoked, or consent was not completed. Reconnect. |
 | 403 “missing a valid API key” | The request did not carry an OAuth token (or the client configuration is wrong). ParquetCat never uses an API key in the browser. |
 | 404 with `drive.file` | The file was not granted to the app. Open it through Drive UI; the scope is intentionally not full Drive read access. |
-| Non-Parquet Drive file asks for download consent | Expected: CSV/TSV/JSON/NDJSON/XLSX/SQLite/DuckDB files cannot use Parquet footer/range previews and require a full snapshot under the configured cap. |
-| Non-Parquet Drive file is refused as too large | The file exceeds `driveTabularSnapshotBytes` (`VITE_DRIVE_SQL_SNAPSHOT_MIB`, default 128 MiB). Download locally or raise the cap deliberately. |
+| Excel/SQLite/DuckDB Drive file asks for download consent | Expected: these formats require a full snapshot under the configured cap; CSV/TSV/JSON/NDJSON previews stream byte ranges instead. |
+| Drive Excel/SQLite/DuckDB file or SQL snapshot is refused as too large | The file exceeds `driveTabularSnapshotBytes` (`VITE_DRIVE_SQL_SNAPSHOT_MIB`, default 128 MiB). Download locally or raise the cap deliberately. |
+| Drive CSV/TSV/JSON/NDJSON preview stops at 5,000 rows or a byte budget | Expected streaming preview cap. Use the SQL tab and confirm the full snapshot for complete results. |
 | CSV/JSON/XLSX columns have unexpected types | DuckDB infers types from a sample/first row; use SQL casts or preprocess the file. Warnings are shown in the viewer. |
 | SQLite query returns error about being read-only | Expected: SQLite runs with `query_only` and ParquetCat accepts only read-only statements. |
 | CORS error on media | Check the origin and preflight headers. `X-Goog-Drive-Resource-Keys` must be allowed. |

@@ -31,7 +31,7 @@ Key features:
 Privacy and security:
 - Dataset contents are processed locally in your browser and are not uploaded to FRANDUSTRY LIMITED.
 - Google Drive™ access is read-only and uses the non-sensitive drive.file and drive.install scopes. OAuth access tokens are kept in memory only and are never persisted.
-- Parquet files from Google Drive™ use byte-range requests. CSV and JSON files from Google Drive™ require an explicit full-download confirmation under a configured size limit before local processing.
+- Parquet files from Google Drive™ use byte-range requests. CSV and JSON previews from Google Drive™ stream byte ranges on demand; loading SQL requires an explicit full-download confirmation under a configured size limit.
 - SQLite files are opened read-only. DuckDB database files are attached read-only.
 - No account is required for local files.
 - No advertising is included.

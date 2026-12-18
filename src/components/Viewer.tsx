@@ -167,7 +167,11 @@ export function Viewer({ session, onClose }: { session: DatasetSession; onClose:
               </div>
               <div>
                 <dt>Rows</dt>
-                <dd>{formatCount(info.numRows)}</dd>
+                <dd>
+                  {tabular && !tabular.rowCountKnown
+                    ? `${formatCount(info.numRows)}+`
+                    : formatCount(info.numRows)}
+                </dd>
               </div>
               <div>
                 <dt>Columns</dt>

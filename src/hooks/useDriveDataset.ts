@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchDriveFileMetadata, type DriveFileMetadata } from '../storage/drive.js'
 import { isAuthError } from '../storage/types.js'
 import { openDriveDataset, type DatasetSession } from '../dataset/session.js'
-import { detectFormatFromDriveMetadata, isTabularFormat } from '../formats.js'
+import { detectFormatFromDriveMetadata, isStreamingTextFormat, isTabularFormat } from '../formats.js'
 import { errorMessage } from '../utils/errors.js'
 
 export interface DriveDatasetState {
@@ -17,17 +17,17 @@ export interface UseDriveDatasetOptions {
   fileId: string
   resourceKey: string | undefined
   enabled: boolean
-  /** Non-Parquet Drive files require an explicit full-file snapshot download. */
+  /** Excel/SQLite/DuckDB Drive files require an explicit full-file snapshot download. */
   allowTabularSnapshot?: boolean
   getAccessToken: () => string
   onAuthExpired: () => void
 }
 
 /**
- * Loads Drive metadata then opens a range-backed Parquet dataset or (after
- * explicit consent) a full snapshot for other supported formats. Reconnecting
- * after an expiry does not recreate an already-open session; only failed loads
- * are retried automatically.
+ * Loads Drive metadata then opens a range-backed Parquet dataset, a streaming
+ * CSV/TSV/JSON/NDJSON preview, or (after explicit consent) a full snapshot for
+ * Excel/SQLite/DuckDB. Reconnecting after an expiry does not recreate an
+ * already-open session; only failed loads are retried automatically.
  */
 export function useDriveDataset(options: UseDriveDatasetOptions): DriveDatasetState {
   const {
@@ -101,7 +101,7 @@ export function useDriveDataset(options: UseDriveDatasetOptions): DriveDatasetSt
         if (!format) {
           throw new Error('This Google Drive file type is not supported.')
         }
-        if (isTabularFormat(format) && !allowTabularSnapshot) {
+        if (isTabularFormat(format) && !isStreamingTextFormat(format) && !allowTabularSnapshot) {
           if (controller.signal.aborted) return
           setState({ status: 'consent', session: null, metadata, error: null })
           return

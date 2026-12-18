@@ -36,7 +36,8 @@ the project repository, not in a public issue.
 |---|---|---|
 | Local file bytes | Browser only; local Blob/File reads | No |
 | Drive Parquet file bytes | Browser ⇄ Google Drive API (byte ranges) | No |
-| Drive non-Parquet snapshot | Browser ⇄ Google Drive API (full download after explicit consent, capped) | No; tab memory only |
+| Drive CSV/TSV/JSON/NDJSON preview chunks | Browser ⇄ Google Drive API (sequential byte ranges, bounded preview budgets) | No; tab memory only |
+| Drive Excel/SQLite/DuckDB files and SQL snapshots | Browser ⇄ Google Drive API (full download after explicit consent, capped) | No; tab memory only |
 | Tabular previews/schema | Browser memory (DuckDB-Wasm/sql.js workers) | No |
 | Local SQLite snapshot | Browser tab memory only (sql.js worker; capped) | No |
 | Query results | Browser memory, optional local download | No (except explicit download) |
@@ -103,9 +104,11 @@ trade-off is deliberate and documented.
 - Drive shortcuts, Workspace exports and Picker browsing are unsupported.
 - Files in trash, unsupported file types and downloads disabled by the owner are
   rejected before media reads.
-- Non-Parquet Drive files require explicit full-download consent and are refused
-  above the configured snapshot cap (default 128 MiB). They are downloaded in
-  bounded range chunks; no silent whole-file download occurs.
+- Excel, SQLite and DuckDB Drive files and all Drive SQL snapshots require
+  explicit full-download consent and are refused above the configured snapshot
+  cap (default 128 MiB). They are downloaded in bounded range chunks; no silent
+  whole-file download occurs. CSV/TSV/JSON/NDJSON previews stream sequential byte
+  ranges under row/byte budgets instead.
 - Live Drive OAuth/CORS/resource-key behaviour must be verified with a real
   account before claiming production readiness.
 
@@ -144,6 +147,11 @@ limit the blast radius.
   UTF-16LE with BOM and Latin-1 are supported; UTF-16BE, UTF-32, binary/NUL
   content and non-Latin-1 legacy encodings are rejected with controlled errors.
   JSON/NDJSON must be UTF-8.
+- Drive CSV/TSV/JSON/NDJSON streaming previews enforce 512 KiB range chunks, an
+  8 MiB initial preview budget, a 64 MiB total preview budget and a 5,000-row
+  preview cap. They use the same main-thread token-isolated `GoogleDriveFile`
+  adapter and never send OAuth tokens to a parser or SQL worker. Streaming parser
+  output is bounded text and rendered as text-only cells.
 - DuckDB database files are attached `READ_ONLY` as alias `source_db`; only
   tables/views are listed and SQL is still wrapped as read-only. Storage version
   compatibility is limited to DuckDB 1.4.3 and newer files fail closed.
@@ -254,7 +262,9 @@ are defence-in-depth.
 ## Browser and hosting limitations
 
 - Metadata, previews and SQL are memory-bound. Very large previews are rejected.
-- Drive SQL is a full, capped snapshot, not a range query. Non-Parquet local
+- Drive SQL is a full, capped snapshot, not a range query. Drive CSV/TSV/JSON/
+  NDJSON previews stream bounded byte ranges and stop at configured row/byte
+  caps; Excel/SQLite/DuckDB Drive files are full snapshots. Non-Parquet local
   formats other than streamed Parquet are processed from a file handle or a
   memory snapshot; SQLite requires a full in-memory copy and is capped.
 - Browser CORS controls which response headers are visible; see above.

@@ -188,15 +188,19 @@ function TabularOverview({
   const isWorkbook = info.format === 'xlsx'
   const kindLabel = isWorkbook ? 'Sheets' : 'Tables'
   const processing =
-    info.engine === 'sqlite'
-      ? 'sql.js (SQLite in WebAssembly) in a Web Worker, opened read-only'
-      : 'DuckDB-Wasm in a Web Worker, with signed extensions served from this site'
+    info.engine === 'stream'
+      ? 'In-browser streaming preview over Google Drive byte ranges; SQL uses DuckDB-Wasm after an explicit full snapshot'
+      : info.engine === 'sqlite'
+        ? 'sql.js (SQLite in WebAssembly) in a Web Worker, opened read-only'
+        : 'DuckDB-Wasm in a Web Worker, with signed extensions served from this site'
   const previewNote =
-    sourceKind === 'drive'
-      ? 'This Drive file was downloaded in full into this tab’s memory before reading; only Parquet uses byte ranges.'
-      : info.format === 'sqlite'
-        ? 'The database file is loaded into this tab’s memory once and queried locally.'
-        : 'The file stays on this device and is read by the in-browser engine.'
+    info.engine === 'stream'
+      ? 'Rows are streamed from Google Drive with sequential byte-range requests. The total row count is determined only when the whole file is scanned; SQL requires an explicit full-file snapshot.'
+      : sourceKind === 'drive'
+        ? 'This Drive file was downloaded in full into this tab’s memory before reading; Parquet and CSV/TSV/JSON/NDJSON previews use byte ranges.'
+        : info.format === 'sqlite'
+          ? 'The database file is loaded into this tab’s memory once and queried locally.'
+          : 'The file stays on this device and is read by the in-browser engine.'
   return (
     <div className="panel-stack">
       <section className="panel-intro">
@@ -231,7 +235,12 @@ function TabularOverview({
 
       <section className="facts-grid" aria-label="Dataset facts">
         <Fact label="Format" value={info.formatLabel} />
-        <Fact label="Rows" value={formatCount(info.numRows)} />
+        <Fact
+          label="Rows"
+          value={
+            info.rowCountKnown ? formatCount(info.numRows) : `${formatCount(info.numRows)}+`
+          }
+        />
         <Fact label="Columns" value={formatCount(info.topLevelColumnCount)} />
         <Fact label={kindLabel} value={formatCount(info.tables.length)} />
         <Fact label="File size" value={formatBytes(info.fileSize)} />

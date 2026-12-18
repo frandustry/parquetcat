@@ -5,7 +5,8 @@ import type {
   PreviewResult,
 } from '../engines/parquet/types.js'
 import type { SqlEngineKind, SqlExecutionEngine } from '../engines/sql/types.js'
-import type { DatasetFormat, TabularDatasetInfo } from '../engines/tabular/types.js'
+import type { DatasetFormat, TabularDatasetInfo, TabularFormat } from '../engines/tabular/types.js'
+import type { TextEncoding } from '../engines/tabular/encoding.js'
 import type { DriveFileMetadata } from '../storage/drive.js'
 
 export type AnyDatasetInfo = ParquetDatasetInfo | TabularDatasetInfo
@@ -42,6 +43,8 @@ export interface DatasetSession {
   readonly sqlEngine: SqlExecutionEngine | null
   readonly sqlEngineKind: SqlEngineKind | null
   readonly sqlPreloaded: boolean
+  /** Options used when the SQL tab loads a full snapshot for a streaming Drive file. */
+  readonly sqlSnapshotOptions?: { format: TabularFormat; encoding?: TextEncoding } | null
   readRaw(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>
   preview(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResponse>
   cancel(): void

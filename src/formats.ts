@@ -91,6 +91,13 @@ export function isTabularFormat(format: DatasetFormat): format is TabularFormat 
   return format !== 'parquet'
 }
 
+/** Formats whose Drive previews stream byte ranges instead of downloading on open. */
+export function isStreamingTextFormat(
+  format: DatasetFormat,
+): format is 'csv' | 'tsv' | 'json' | 'ndjson' {
+  return format === 'csv' || format === 'tsv' || format === 'json' || format === 'ndjson'
+}
+
 export function formatDefinition(format: DatasetFormat): FormatDefinition {
   return FORMAT_BY_ID.get(format) ?? FORMAT_DEFINITIONS[0]!
 }

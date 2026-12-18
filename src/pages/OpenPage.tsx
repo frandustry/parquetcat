@@ -311,8 +311,8 @@ function DriveDatasetView({
         <h1>Download this {label} file to open it</h1>
         <p className="muted">
           {dataset.metadata.name} is {formatBytes(dataset.metadata.size)}. Byte-range previews are
-          only available for Parquet files; ParquetCat will download the full file into this tab’s
-          memory for local processing. No dataset bytes are uploaded.
+          available for Parquet, CSV, TSV, JSON and NDJSON files. This {label} file requires a full
+          download into this tab’s memory for local processing. No dataset bytes are uploaded.
         </p>
         {tooLarge ? (
           <div className="notice notice-error">
@@ -368,16 +368,15 @@ function DriveDatasetView({
     return (
       <StateLayout hideFooter>
         <p className="eyebrow">Google Drive</p>
-        <h1>
-          {snapshotConsent ? 'Downloading the full file…' : 'Verifying access and reading metadata…'}
-        </h1>
+        <h1>{snapshotConsent ? 'Downloading the full file…' : 'Opening the file…'}</h1>
         <p className="muted">
           {snapshotConsent
             ? 'ParquetCat is downloading this file directly from Google Drive into this tab’s memory.'
-            : 'ParquetCat calls Google Drive directly. File metadata is checked before any data is read.'}
+            : 'ParquetCat calls Google Drive directly. Parquet and text previews use byte-range requests; metadata is checked before data is read.'}
         </p>
         <div className="state-loading">
-          <span className="spinner" /> {snapshotConsent ? 'Downloading Drive file' : 'Reading Drive metadata'}
+          <span className="spinner" />{' '}
+          {snapshotConsent ? 'Downloading Drive file' : 'Reading Drive metadata and preview'}
         </div>
         <button type="button" className="button button-secondary" onClick={onClose}>
           Close

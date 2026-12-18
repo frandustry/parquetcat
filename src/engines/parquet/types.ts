@@ -138,6 +138,10 @@ export interface PreviewResult {
   clamped: boolean
   /** Logical bytes requested by hyparquet for this preview. */
   decodedBytes: number
+  /** Streaming previews only: more rows can be fetched beyond the loaded set. */
+  hasMore?: boolean
+  /** Streaming previews only: whether availableRows is an exact total. */
+  totalRowsKnown?: boolean
 }
 
 export interface SerializedError {

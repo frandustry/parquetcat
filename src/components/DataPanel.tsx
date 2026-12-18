@@ -78,7 +78,6 @@ export function DataPanel({
   onReconnect,
 }: Props) {
   const tabular = isTabularInfo(info) ? info : null
-  const totalRows = Number(info.numRows)
   const rowsSupported = info.numRows <= BigInt(Number.MAX_SAFE_INTEGER)
   const [selectedColumns, setSelectedColumns] = useState<string[]>(() => initialColumns(info))
   const [pageSize, setPageSize] = useState(config.limits.defaultPreviewRows)
@@ -193,13 +192,25 @@ export function DataPanel({
   const gridTemplate = widths.map(width => `${width}px`).join(' ')
   const totalWidth = widths.reduce((sum, width) => sum + width, 0)
 
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize))
+  const effectiveTotalRows = Number(result?.availableRows ?? info.numRows)
+  const rowCountKnown = result?.totalRowsKnown ?? tabular?.rowCountKnown ?? true
+  const hasMore = result?.hasMore ?? false
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalRows / pageSize))
   const currentPage = Math.floor(offset / pageSize) + 1
-  const pageStart = totalRows === 0 ? 0 : offset + 1
-  const pageEnd = result ? result.offset + result.rows.length : Math.min(totalRows, offset + pageSize)
+  const pageStart = effectiveTotalRows === 0 ? 0 : offset + 1
+  const pageEnd = result
+    ? result.offset + result.rows.length
+    : Math.min(effectiveTotalRows, offset + pageSize)
+
+  useEffect(() => {
+    if (!result || !result.totalRowsKnown) return
+    const total = Number(result.availableRows)
+    const maxOffset = total <= 0 ? 0 : Math.floor((total - 1) / pageSize) * pageSize
+    if (offset > maxOffset) setOffset(maxOffset)
+  }, [offset, pageSize, result])
 
   const goToPage = (page: number) => {
-    if (!Number.isFinite(page)) return
+    if (!Number.isFinite(page) || !rowCountKnown) return
     const clamped = Math.min(totalPages, Math.max(1, Math.floor(page)))
     setOffset((clamped - 1) * pageSize)
   }
@@ -419,7 +430,14 @@ export function DataPanel({
             onChange={event => {
               const next = Number(event.target.value)
               setPageSize(next)
-              setOffset(current => Math.min(current, Math.max(0, (Math.ceil(totalRows / next) - 1) * next)))
+              setOffset(current =>
+                rowCountKnown
+                  ? Math.min(
+                      current,
+                      Math.max(0, (Math.ceil(effectiveTotalRows / next) - 1) * next),
+                    )
+                  : current,
+              )
             }}
           >
             {[50, 100, 250, 500].map(size => (
@@ -448,13 +466,13 @@ export function DataPanel({
             Previous
           </button>
           <span className="page-indicator">
-            Page {currentPage} of {totalPages}
+            {rowCountKnown ? `Page ${currentPage} of ${totalPages}` : `Page ${currentPage}`}
           </span>
           <button
             type="button"
             className="button button-quiet"
-            onClick={() => setOffset(Math.min((totalPages - 1) * pageSize, offset + pageSize))}
-            disabled={currentPage >= totalPages || status === 'loading'}
+            onClick={() => setOffset(offset + pageSize)}
+            disabled={status === 'loading' || (!hasMore && currentPage >= totalPages)}
           >
             Next
           </button>
@@ -462,7 +480,7 @@ export function DataPanel({
             type="button"
             className="button button-quiet"
             onClick={() => setOffset((totalPages - 1) * pageSize)}
-            disabled={currentPage >= totalPages || status === 'loading'}
+            disabled={!rowCountKnown || currentPage >= totalPages || status === 'loading'}
             aria-label="Last page"
           >
             Last
@@ -477,6 +495,7 @@ export function DataPanel({
             value={currentPage}
             onChange={event => goToPage(Number(event.target.value))}
             aria-label="Go to page"
+            disabled={!rowCountKnown}
           />
         </label>
       </div>
@@ -503,8 +522,19 @@ export function DataPanel({
         )}
         {result && (
           <span className="muted">
-            Rows {formatCount(pageStart)}–{formatCount(pageEnd)} of {formatCount(info.numRows)} ·{' '}
-            {result.columns.length} of {formatCount(info.topLevelColumnCount)} columns ·{' '}
+            {rowCountKnown ? (
+              <>
+                Rows {formatCount(pageStart)}–{formatCount(pageEnd)} of{' '}
+                {formatCount(effectiveTotalRows)}
+              </>
+            ) : (
+              <>
+                Rows {formatCount(pageStart)}–{formatCount(pageEnd)} ·{' '}
+                {formatCount(effectiveTotalRows)} rows loaded so far
+                {hasMore ? ' · more available' : ''}
+              </>
+            )}{' '}
+            · {result.columns.length} of {formatCount(info.topLevelColumnCount)} columns ·{' '}
             {tabular
               ? `${tabular.engineLabel} preview`
               : `${formatBytes(result.decodedBytes)} requested`}{' '}
@@ -526,7 +556,7 @@ export function DataPanel({
           tabIndex={0}
           role="grid"
           aria-label="Dataset preview"
-          aria-rowcount={totalRows}
+          aria-rowcount={rowCountKnown ? effectiveTotalRows : undefined}
           aria-colcount={visibleColumns.length + 1}
           onKeyDown={onGridKeyDown}
         >

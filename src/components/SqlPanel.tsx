@@ -180,7 +180,16 @@ export function SqlPanel({
           setLoadStatus('cancelled')
           return
         }
-        await ownEngine.loadSnapshot(snapshot)
+        if (session.sqlSnapshotOptions) {
+          await ownEngine.loadTabularSnapshot(snapshot, {
+            format: session.sqlSnapshotOptions.format,
+            ...(session.sqlSnapshotOptions.encoding
+              ? { encoding: session.sqlSnapshotOptions.encoding }
+              : {}),
+          })
+        } else {
+          await ownEngine.loadSnapshot(snapshot)
+        }
         setLoadKind('drive')
         session.diagnostics.recordSnapshot({
           loaded: true,

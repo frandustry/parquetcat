@@ -50,13 +50,18 @@ export const config = {
     maxPreviewRows: 500,
     defaultPreviewRows: 100,
     maxPreviewColumns: 500,
+    /** Streaming preview for Drive text formats (CSV/TSV/JSON/NDJSON). */
+    streamingChunkBytes: 512 * KIB,
+    streamingInitialPreviewBytes: 8 * MIB,
+    streamingPreviewByteBudget: 64 * MIB,
+    maxStreamingPreviewRows: 5000,
     /** Result rows materialised for a SQL query. N+1 is fetched to detect truncation. */
     maxSqlRows: 5000,
     /** Supported export size equals the SQL result bound. */
     maxSqlExportRows: 5000,
     /** Above this Drive file size, SQL requires the disclosed explicit snapshot. */
     driveSqlSnapshotBytes: driveSnapshotMib * MIB,
-    /** Drive non-Parquet formats are downloaded in full; above this size they are refused. */
+    /** Drive full-snapshot formats (Excel/SQLite/DuckDB and SQL) are refused above this size. */
     driveTabularSnapshotBytes: driveSnapshotMib * MIB,
     /** SQLite files must be loaded into sql.js memory in full. */
     sqliteSnapshotBytes: sqliteSnapshotMib * MIB,

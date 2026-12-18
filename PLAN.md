@@ -338,18 +338,19 @@ Run in the development environment on branch `feat/multi-format` before producti
 |---|---|
 | `npm run typecheck` | Passed |
 | `npm run lint` | Passed |
-| `npm test` | 91 tests passed across 12 files |
+| `npm test` | 97 tests passed across 13 files |
 | `npm run build` | Passed; DuckDB, sql.js Wasm and extensions under 25 MiB per asset |
-| `npm run e2e` | 24 Playwright tests passed against the production build |
+| `npm run e2e` | 26 Playwright tests passed against the production build |
 
 E2E covers local CSV/TSV/JSON/NDJSON/Excel/SQLite/DuckDB open, preview, schema,
 table/worksheet switching, SQL query/export/cancel, read-only rejection, SQLite
 worker restart after cancellation, CSV encoding edge cases (UTF-8 BOM, UTF-16LE,
 Latin-1, rejected encodings, invalid/empty files, special characters, a larger
 CSV), WCAG checks, legal/support link and mailto checks, and mocked Drive
-CSV/JSON snapshot consent. Live Drive non-Parquet downloads and real
-`.xlsx`/DuckDB files beyond synthetic fixtures still require manual verification
-by the owner.
+streaming CSV/JSON previews (bounded range chunks, on-demand paging, SQL snapshot
+only after confirmation, token non-persistence) plus Excel full-download consent.
+Live Drive streaming previews/snapshot downloads and real `.xlsx`/DuckDB files
+beyond synthetic fixtures still require manual verification by the owner.
 
 
 ### Production deployment log (2026-12-18)
@@ -367,3 +368,17 @@ by the owner.
   `docs/marketplace-review-response.md` and verify real Drive Open with flows.
 - Support email inbox delivery could not be verified programmatically; MX records
   for `frandustry.com` resolve to Google Workspace. Owner confirmation is required.
+
+
+### Drive streaming preview log (2026-12-18)
+
+- Drive CSV, TSV, JSON and NDJSON previews now stream sequential byte-range
+  chunks (512 KiB chunks, 8 MiB initial budget, 64 MiB preview budget, 5,000-row
+  preview cap); paging fetches more chunks on demand.
+- The SQL tab still requires explicit full-snapshot consent and loads the
+  snapshot into DuckDB-Wasm with the detected format/encoding. Excel, SQLite and
+  DuckDB Drive files still require full-download consent on open.
+- Verified locally: 97 unit/integration tests, 26 Playwright tests, typecheck,
+  lint and production build. Mocked Drive tests verify CSV/JSON streaming
+  previews, bounded range requests, paging, SQL snapshot-on-demand and Excel
+  full-download consent.

@@ -329,6 +329,21 @@ SQLite3 and DuckDB file reading. Verified in the pinned runtime:
   mocked Drive CSV consent/snapshot flow. Docs and privacy/security copy were
   updated to match.
 
+### Multi-format streaming preview addendum (2026-12-18)
+
+Drive CSV, TSV, JSON and NDJSON previews now stream sequential byte ranges on
+demand instead of requiring an upfront full download. The initial preview uses
+512 KiB range chunks with an 8 MiB initial budget, a 64 MiB total preview budget
+and a 5,000-row preview cap; paging fetches more chunks as needed. A lightweight
+incremental CSV/TSV state machine and JSON array/sequence scanner produce the
+preview schema and rows, with the detected encoding (UTF-8/BOM, UTF-16LE, Latin-1)
+and bounded memory. The SQL tab still requires an explicit full snapshot under
+the existing 128 MiB cap and loads it into DuckDB-Wasm with the detected format
+and encoding. Excel/SQLite/DuckDB Drive files still require explicit full-download
+consent on open. Legal, privacy, support, README, architecture, security and
+Marketplace listing copy were updated to distinguish byte-range previews from
+explicit full snapshots.
+
 ## 9. Alternatives considered and rejected
 
 | Problem | Alternative | Why not chosen |

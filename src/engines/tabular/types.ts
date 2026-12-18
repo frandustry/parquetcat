@@ -41,8 +41,10 @@ export interface TabularDatasetInfo {
   columns: TabularColumn[]
   tables: DatasetTable[]
   activeTable: DatasetTable | null
-  engine: 'duckdb' | 'sqlite'
+  engine: 'duckdb' | 'sqlite' | 'stream'
   engineLabel: string
+  /** True when numRows is an exact total; false for a partial streaming preview. */
+  rowCountKnown: boolean
   warnings: string[]
   /** For DuckDB-backed sources, the attached database alias when multi-table. */
   attachedAs: string | null

@@ -212,9 +212,9 @@ export function HomePage() {
             <p className="eyebrow">Google Drive</p>
             <h2>Right-click a supported file.</h2>
             <p className="muted">
-              ParquetCat is registered as a Drive “Open with” app. Parquet files use read-only
-              byte-range requests. Other supported formats are downloaded in full after an explicit
-              consent prompt under a size cap.
+              ParquetCat is registered as a Drive “Open with” app. Parquet files and CSV, TSV, JSON
+              and NDJSON previews use read-only byte-range requests. Excel, SQLite and DuckDB files
+              are downloaded in full after an explicit consent prompt under a size cap.
             </p>
           </div>
           <div className="drive-steps">
@@ -230,8 +230,9 @@ export function HomePage() {
                 menu).
               </li>
               <li>
-                Inspect the metadata, page through previews, or run SQL. Non-Parquet files download
-                in full after consent; Parquet previews use byte ranges.
+                Inspect the metadata, page through previews, or run SQL. Parquet and text previews
+                stream byte ranges on demand; SQL and Excel/SQLite/DuckDB files require explicit
+                full-download consent under a size cap.
               </li>
             </ol>
             <div className="drive-constraints">
@@ -241,8 +242,8 @@ export function HomePage() {
                 <li>It does not modify, move, share or delete files.</li>
                 <li>It does not store OAuth tokens in browser storage or cookies.</li>
                 <li>
-                  For Drive, non-Parquet files and SQL on Parquet require an explicit full download
-                  under a size cap.
+                  For Drive, Excel/SQLite/DuckDB files and SQL snapshots require an explicit full
+                  download under a size cap.
                 </li>
               </ul>
               <a

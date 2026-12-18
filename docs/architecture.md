@@ -21,8 +21,11 @@ Local File / Google Drive ──► format detection
         │                                      ▼
         │                            Hyparquet + compressors
         │
-        ├─ CSV/TSV/JSON/NDJSON/XLSX/DuckDB ─► DuckDB-Wasm tabular backend
-        │                                      (local file handle or full snapshot)
+        ├─ Drive CSV/TSV/JSON/NDJSON ─► streaming text preview
+        │                                 (sequential byte ranges + on-demand SQL snapshot)
+        │
+        ├─ Local CSV/TSV/JSON/NDJSON/XLSX/DuckDB ─► DuckDB-Wasm tabular backend
+        │                                           (local file handle or full snapshot)
         │
         └─ SQLite ─► local/Drive full snapshot cap ─► sql.js Web Worker
                                                        │
@@ -140,12 +143,23 @@ are rejected explicitly. `.db` is sniffed as SQLite or DuckDB locally.
   same worker. Cancelling a running query terminates the worker; the retained
   snapshot recreates it and restores the active `dataset` view on the next
   request.
+- **Drive text streaming preview:** `src/dataset/streamingTextSession.ts` handles
+  Drive CSV, TSV, JSON and NDJSON without an upfront full download. It reads
+  sequential byte-range chunks (512 KiB) through `GoogleDriveFile` on the main
+  thread, decodes with `TextDecoder` using the detected encoding, and parses
+  incrementally with a CSV/TSV state machine or an incremental JSON value scanner
+  (`src/engines/tabular/streamingText.ts`). The preview retains at most 5,000 rows
+  and stops at configured byte budgets (8 MiB initial, 64 MiB total). Row count is
+  reported as partial until EOF; Data paging fetches more chunks on demand. The
+  SQL tab still requires an explicit full snapshot, loaded by its own DuckDB-Wasm
+  engine via `loadTabularSnapshot` with the detected encoding.
 - **Size and memory limits:** local SQLite files are limited to the configured
   `sqliteSnapshotBytes` (default 128 MiB); local Excel worksheet metadata scanning
-  is limited to 128 MiB. Non-Parquet Drive files are downloaded in full only after
-  an explicit consent screen, under `driveTabularSnapshotBytes` (default 128 MiB,
-  shared with the Drive SQL snapshot setting). Exceeding a cap produces a
-  controlled error and no silent fallback.
+  is limited to 128 MiB. Excel, SQLite and DuckDB Drive files are downloaded in
+  full only after an explicit consent screen, under `driveTabularSnapshotBytes`
+  (default 128 MiB, shared with the Drive SQL snapshot setting). Drive SQL
+  snapshots for any format use the same explicit consent and cap. Exceeding a cap
+  produces a controlled error and no silent fallback.
 - **Results and exports:** DuckDB-backed formats share the read-only SQL
   validation and export path. SQLite uses a separate read-only statement analyzer
   and strict row/column/text-byte limits; exports are produced locally (CSV/JSON
@@ -162,11 +176,15 @@ are rejected explicitly. `.db` is sniffed as SQLite or DuckDB locally.
    capability and size before any media request.
 4. For Parquet, media ranges are fetched directly from Google with the token in an
    Authorization header and the resource key header when supplied.
-5. For CSV/TSV/JSON/NDJSON/XLSX/SQLite/DuckDB, the metadata response only leads to
-   an explicit consent screen. After confirmation, the full file is downloaded in
-   bounded chunks (subject to the configured cap) into tab memory and processed
-   locally; OAuth tokens are never passed to the SQLite or DuckDB workers.
-6. A 401 marks the auth state expired. The open session, parsed metadata and the
+5. For CSV/TSV/JSON/NDJSON, the app opens a streaming text preview immediately:
+   sequential byte-range chunks are fetched as needed (bounded by preview budgets),
+   with no full-download consent. The SQL tab separately requests an explicit full
+   snapshot under the cap.
+6. For Excel/SQLite/DuckDB, the metadata response leads to an explicit consent
+   screen. After confirmation, the full file is downloaded in bounded chunks
+   (subject to the configured cap) into tab memory and processed locally; OAuth
+   tokens are never passed to the SQLite or DuckDB workers.
+7. A 401 marks the auth state expired. The open session, parsed metadata and the
    selected tab remain; the user reconnects and retries the failed operation. A
    new token is read dynamically by the storage adapter.
 

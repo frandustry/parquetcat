@@ -5,12 +5,14 @@ import type { ParquetSafetyLimits, PreviewRequest } from '../engines/parquet/typ
 import {
   detectFormatFromDriveMetadata,
   detectLocalFormat,
+  isStreamingTextFormat,
   isTabularFormat,
 } from '../formats.js'
 import {
   openDriveTabularDataset,
   openLocalTabularDataset,
 } from './tabularSession.js'
+import { openDriveStreamingTextDataset } from './streamingTextSession.js'
 import type {
   DatasetOpenResponse,
   DatasetSession,
@@ -177,6 +179,15 @@ export async function openDriveDataset(
       'unsupported',
       'This Google Drive file type is not supported. Supported formats: Parquet, CSV, TSV, JSON, NDJSON, Excel .xlsx, SQLite and DuckDB.',
     )
+  }
+  if (isStreamingTextFormat(format)) {
+    return openDriveStreamingTextDataset({
+      metadata: options.metadata,
+      format,
+      tokenProvider: options.tokenProvider,
+      ...(options.resourceKey ? { resourceKey: options.resourceKey } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+    })
   }
   if (isTabularFormat(format)) {
     return openDriveTabularDataset({

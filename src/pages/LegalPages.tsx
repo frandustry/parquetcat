@@ -56,9 +56,9 @@ export function PrivacyPage() {
         </li>
         <li>We do not operate an application backend and do not receive dataset contents.</li>
         <li>
-          Google Drive requests are made by your browser directly to Google. Parquet uses byte
-          range requests; other formats are downloaded in full only after your explicit consent
-          under a size cap.
+          Google Drive requests are made by your browser directly to Google. Parquet and CSV, TSV,
+          JSON and NDJSON previews use byte-range requests; Excel, SQLite and DuckDB files and SQL
+          snapshots are downloaded in full only after your explicit consent under a size cap.
         </li>
         <li>OAuth access tokens are held in memory only and are never persisted.</li>
         <li>
@@ -71,11 +71,11 @@ export function PrivacyPage() {
       <h2>Information processed in your browser</h2>
       <p>
         When you open a file, ParquetCat processes it in your browser. For Parquet files it reads
-        metadata and selected byte ranges with hyparquet. CSV, TSV, JSON, NDJSON and Excel files
-        are parsed with DuckDB-Wasm; DuckDB database files are attached read-only with DuckDB-Wasm;
-        SQLite databases are opened read-only with sql.js. The resulting metadata, previews, query
-        results and diagnostics remain in your browser tab’s memory. They are not transmitted to
-        us.
+        metadata and selected byte ranges with hyparquet. CSV, TSV, JSON and NDJSON previews use a
+        streaming text parser; full SQL snapshots and Excel .xlsx files are parsed with DuckDB-Wasm;
+        DuckDB database files are attached read-only with DuckDB-Wasm; SQLite databases are opened
+        read-only with sql.js. The resulting metadata, previews, query results and diagnostics
+        remain in your browser tab’s memory. They are not transmitted to us.
       </p>
 
       <h2>Google Drive and Google user data</h2>
@@ -89,12 +89,13 @@ export function PrivacyPage() {
       </p>
       <p>
         ParquetCat calls the Google Drive API directly from your browser to retrieve file metadata
-        and read the file. Parquet files use HTTP Range requests. For CSV, TSV, JSON, NDJSON, Excel
-        .xlsx, SQLite and DuckDB files, only after you explicitly confirm the download, the full
-        file is downloaded into this tab’s memory up to a configured size cap. The access token is
-        sent only to Google in an Authorization header. The token is kept in JavaScript memory for
-        the current tab, is never written to localStorage, sessionStorage, IndexedDB or cookies,
-        and is never placed in a URL. Closing the tab or page discards it.
+        and read the file. Parquet files use HTTP Range requests. CSV, TSV, JSON and NDJSON previews
+        stream sequential Range requests as needed. Excel .xlsx, SQLite and DuckDB files, and SQL
+        snapshots for Drive formats, are downloaded in full into this tab’s memory only after you
+        explicitly confirm the download, up to a configured size cap. The access token is sent only
+        to Google in an Authorization header. The token is kept in JavaScript memory for the current
+        tab, is never written to localStorage, sessionStorage, IndexedDB or cookies, and is never
+        placed in a URL. Closing the tab or page discards it.
       </p>
       <p>
         ParquetCat’s use of information received from Google APIs adheres to the{' '}
@@ -291,10 +292,10 @@ export function TermsPage() {
         Google Drive access is subject to Google’s terms and policies. ParquetCat requests the{' '}
         <code>drive.file</code> scope to read files you open with it and the{' '}
         <code>drive.install</code> scope to add ParquetCat to Drive’s “Open with” menu, and only
-        issues read requests. Parquet files use byte ranges; other supported formats are downloaded
-        in full only after your explicit consent under a size cap. ParquetCat does not guarantee
-        that any file will be accessible, intact, or supported. You can revoke access through your
-        Google Account.
+        issues read requests. Parquet and CSV, TSV, JSON and NDJSON previews use byte ranges;
+        Excel, SQLite and DuckDB files and SQL snapshots are downloaded in full only after your
+        explicit consent under a size cap. ParquetCat does not guarantee that any file will be
+        accessible, intact, or supported. You can revoke access through your Google Account.
       </p>
 
       <h2>No warranty</h2>
@@ -380,9 +381,10 @@ export function AboutPage() {
           stays responsive.
         </li>
         <li>
-          DuckDB-Wasm reads CSV, TSV, JSON, NDJSON and Excel .xlsx files, attaches DuckDB files
-          read-only, and provides SQL for Parquet files. SQLite databases run read-only in sql.js.
-          Non-Parquet Drive files and Drive SQL use an explicit, capped memory snapshot.
+          Parquet and CSV, TSV, JSON and NDJSON previews stream byte ranges on demand. DuckDB-Wasm
+          parses local tabular files and full SQL snapshots, handles Excel .xlsx and attaches DuckDB
+          files read-only; SQLite databases run read-only in sql.js. Excel/SQLite/DuckDB Drive files
+          and Drive SQL use an explicit, capped memory snapshot.
         </li>
         <li>
           A restrictive Content Security Policy allows the Google Identity Services script needed
@@ -454,11 +456,11 @@ export function SupportPage() {
       <h2>Known limitations</h2>
       <ul>
         <li>
-          <strong>Non-Parquet Drive files require a full snapshot.</strong> Parquet previews use
-          byte ranges, but CSV, TSV, JSON, NDJSON, Excel, SQLite and DuckDB files from Drive are
-          downloaded in full only after explicit consent and are refused above the configured cap.
-          Drive SQL on Parquet also requires an explicit capped snapshot; metadata, schema and
-          range previews still work for those files.
+          <strong>Drive previews and SQL snapshots.</strong> Parquet metadata/previews and CSV, TSV,
+          JSON and NDJSON previews use byte-range requests. Excel, SQLite and DuckDB files from Drive
+          are downloaded in full only after explicit consent and are refused above the configured
+          cap. Drive SQL requires an explicit capped full snapshot for every format; metadata,
+          schema and range/streaming previews remain available for larger files.
         </li>
         <li>
           <strong>Local non-Parquet limits.</strong> SQLite files and the workbook metadata scan
@@ -635,8 +637,8 @@ export function SecurityPage() {
         </li>
         <li>
           Dataset bytes are processed directly by the browser; none are sent to the app host.
-          Non-Parquet Drive files are downloaded in full only after explicit consent under a size
-          cap.
+          Parquet and CSV/TSV/JSON/NDJSON previews use byte ranges; Excel/SQLite/DuckDB Drive files
+          and SQL snapshots are downloaded in full only after explicit consent under a size cap.
         </li>
         <li>
           No advertising or third-party analytics scripts are loaded by the app itself.
@@ -668,9 +670,10 @@ export function SecurityPage() {
           parsing; SQL results bounded and read-only.
         </li>
         <li>
-          CSV, TSV, JSON, NDJSON, Excel and DuckDB files are parsed by DuckDB-Wasm from same-origin
-          signed extensions with auto-install and HTTP filesystem disabled. DuckDB database files
-          are attached <code>READ_ONLY</code>.
+          Streaming Drive previews enforce chunk, byte and row budgets; full snapshots are refused
+          above configured caps. CSV, TSV, JSON, NDJSON, Excel and DuckDB files are parsed by
+          DuckDB-Wasm from same-origin signed extensions with auto-install and HTTP filesystem
+          disabled. DuckDB database files are attached <code>READ_ONLY</code>.
         </li>
         <li>
           SQLite databases run in a dedicated Web Worker via sql.js with <code>PRAGMA query_only</code>{' '}
@@ -697,9 +700,10 @@ export function SecurityPage() {
           budgets, caps and read-only controls but cannot prove the absence of all parser bugs.
         </li>
         <li>
-          Non-Parquet Drive files are downloaded in full after consent, so their entire contents
-          and the resulting engine structures are processed in this tab’s memory. The configured
-          snapshot cap limits exposure to browser memory pressure.
+          Excel, SQLite and DuckDB Drive files and SQL snapshots are downloaded in full after
+          consent, so their entire contents and the resulting engine structures are processed in
+          this tab’s memory. Streaming previews retain only fetched ranges, up to configured row
+          and byte budgets. The configured caps limit exposure to browser memory pressure.
         </li>
         <li>
           An XSS vulnerability in this application or a dependency could expose in-memory tokens or

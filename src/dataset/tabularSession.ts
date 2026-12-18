@@ -31,6 +31,7 @@ import {
   validateJsonEncodingSample,
 } from '../engines/tabular/encoding.js'
 import { formatLabel } from '../formats.js'
+import { formatWarnings } from '../engines/tabular/warnings.js'
 import type {
   AnyDatasetInfo,
   DatasetOpenResponse,
@@ -66,37 +67,6 @@ async function readLocalBytes(
 
 async function xlsxSheetNames(bytes: Uint8Array): Promise<string[]> {
   return readXlsxSheetNames(bytes)
-}
-
-function formatWarnings(format: TabularFormat, sourceKind: DatasetSourceKind): string[] {
-  const warnings: string[] = []
-  if (format === 'csv' || format === 'tsv') {
-    warnings.push(
-      'Column names and types are inferred by DuckDB from a sample of the delimited text. Values that do not match the inferred types may become NULL or fail to parse.',
-    )
-  } else if (format === 'json' || format === 'ndjson') {
-    warnings.push(
-      'Column names and types are inferred by DuckDB from the JSON records. Heterogeneous records may be widened or rejected.',
-    )
-  } else if (format === 'xlsx') {
-    warnings.push(
-      'Column types are inferred from the first data row of each worksheet. Empty cells may become NULL, and legacy .xls files are not supported.',
-    )
-  } else if (format === 'sqlite') {
-    warnings.push(
-      'SQLite is opened read-only with sql.js. SQLite integers are represented as JavaScript numbers, so values beyond ±2^53 may lose precision.',
-    )
-  } else if (format === 'duckdb') {
-    warnings.push(
-      'The DuckDB file is attached read-only and must be compatible with DuckDB 1.4.3 storage. Newer database files may not open.',
-    )
-  }
-  if (sourceKind === 'drive') {
-    warnings.push(
-      'Non-Parquet Drive files are downloaded in full into this tab’s memory instead of using byte-range previews.',
-    )
-  }
-  return warnings
 }
 
 class TabularSession implements DatasetSession {
@@ -165,6 +135,7 @@ class TabularSession implements DatasetSession {
       activeTable: active,
       engine: this.backend.engineKind,
       engineLabel: this.backend.engineLabel,
+      rowCountKnown: true,
       warnings: this.initialWarnings,
       attachedAs: this.backend.attachedAs,
     }
@@ -339,6 +310,7 @@ export async function openLocalTabularDataset(
       activeTable: active,
       engine: backendResult.backend.engineKind,
       engineLabel: backendResult.backend.engineLabel,
+      rowCountKnown: true,
       warnings: [...formatWarnings(format, 'local'), ...backendResult.extraWarnings],
       attachedAs: backendResult.backend.attachedAs,
     }
@@ -448,6 +420,7 @@ export async function openDriveTabularDataset(
       activeTable: active,
       engine: backendResult.backend.engineKind,
       engineLabel: backendResult.backend.engineLabel,
+      rowCountKnown: true,
       warnings: [...formatWarnings(options.format, 'drive'), ...backendResult.extraWarnings],
       attachedAs: backendResult.backend.attachedAs,
     }

@@ -17,9 +17,11 @@ function TabularSchema({ info }: { info: TabularDatasetInfo }) {
           <p className="eyebrow">Declared and inferred column types</p>
           <h2>Schema</h2>
           <p className="muted">
-            {info.engine === 'sqlite'
-              ? 'Column types come from the SQLite schema. SQLite uses type affinity, so a column may contain values that do not match its declared type.'
-              : `Column names and types are described by DuckDB for ${info.activeTable?.label ?? 'the active table'}. They are inferred from the file or declared by the database.`}
+            {info.engine === 'stream'
+              ? 'Column names and types are inferred from the previewed rows. Loading SQL uses DuckDB inference over the full file snapshot.'
+              : info.engine === 'sqlite'
+                ? 'Column types come from the SQLite schema. SQLite uses type affinity, so a column may contain values that do not match its declared type.'
+                : `Column names and types are described by DuckDB for ${info.activeTable?.label ?? 'the active table'}. They are inferred from the file or declared by the database.`}
           </p>
         </div>
         <span className="source-badge">
@@ -62,9 +64,11 @@ function TabularSchema({ info }: { info: TabularDatasetInfo }) {
       </div>
 
       <p className="small muted">
-        {info.engine === 'sqlite'
-          ? 'SQLite is opened read-only. No writes are issued, and PRAGMA query_only is enabled for queries.'
-          : 'DuckDB reads the file with a fixed set of vendored extensions from this origin. No type inference or query accesses the network.'}
+        {info.engine === 'stream'
+          ? 'Streaming preview types are inferred from the rows read so far. The full schema may differ when SQL loads the complete file snapshot.'
+          : info.engine === 'sqlite'
+            ? 'SQLite is opened read-only. No writes are issued, and PRAGMA query_only is enabled for queries.'
+            : 'DuckDB reads the file with a fixed set of vendored extensions from this origin. No type inference or query accesses the network.'}
       </p>
     </div>
   )

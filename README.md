@@ -45,12 +45,14 @@ names, Drive IDs, SQL and tokens are never sent to analytics.
 
 These are deliberate and documented in the UI:
 
-- **Drive Parquet previews use ranges; other Drive formats use snapshots.**
-  Parquet metadata and previews are available through byte-range requests. Drive
-  SQL on Parquet and all non-Parquet Drive files (CSV, TSV, JSON, NDJSON, Excel,
-  SQLite, DuckDB) require an explicit full download, under a 128 MiB default cap
-  (`VITE_DRIVE_SQL_SNAPSHOT_MIB`), after confirmation. Files above the cap are
-  refused for those operations. No silent full-file download occurs.
+- **Drive previews use ranges; full snapshots are explicit.** Parquet metadata and
+  previews use byte-range requests. CSV, TSV, JSON and NDJSON Drive previews stream
+  sequential byte-range chunks on demand (512 KiB chunks, initial preview up to
+  8 MiB, 5,000-row preview cap); page navigation fetches more chunks as needed.
+  Excel, SQLite and DuckDB Drive files require an explicit full download under a
+  128 MiB default cap (`VITE_DRIVE_SQL_SNAPSHOT_MIB`). Drive SQL requires an
+  explicit capped full snapshot for every format. No silent full-file download
+  occurs.
 - **Local non-Parquet limits.** SQLite databases and the Excel worksheet metadata
   scan are limited to 128 MiB (`VITE_SQLITE_SNAPSHOT_MIB` for SQLite). Legacy
   `.xls`/`.xlsb` is unsupported. SQLite integers are JavaScript numbers (precision
@@ -185,7 +187,7 @@ npm run e2e
   non-Parquet CSV), reauthorization after 401, malformed state, theme/keyboard,
   mobile layout and WCAG A/AA checks.
 - **Not tested live:** real Google OAuth consent, Drive UI launch, live Drive
-  range/CORS responses, live non-Parquet Drive snapshot downloads, real
+  range/CORS responses, live Drive streaming previews/snapshot downloads, real
   resource-key access, cross-browser matrix, and large-file performance. Manual
   steps are listed in the setup and deployment docs. Do not claim those are
   verified until they are.
@@ -194,8 +196,9 @@ npm run e2e
 
 There is no application backend. Dataset bytes and OAuth tokens are never sent
 to FRANDUSTRY LIMITED. Google API requests go directly from the browser to
-Google. Parquet uses read-only range requests; non-Parquet Drive files are
-downloaded in full only after explicit consent under a size cap. Tokens are held
+Google. Parquet and CSV/TSV/JSON/NDJSON previews use read-only range requests;
+Excel/SQLite/DuckDB Drive files and SQL snapshots are downloaded in full only
+after explicit consent under a size cap. Tokens are held
 only in memory and never written to cookies, localStorage, sessionStorage,
 IndexedDB or URLs. Theme preference and SQL text history are stored in
 localStorage; Cloudflare Zaraz stores the analytics consent choice in a

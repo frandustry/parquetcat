@@ -743,12 +743,11 @@ test.describe('Google Drive integration (mocked API)', () => {
   })
 })
 
-test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
-  async function verifyDriveTabular(
+test.describe('Google Drive streaming previews and snapshot consent (mocked API)', () => {
+  async function setupDriveRoutes(
     page: Page,
-    options: { fixtureName: string; driveName: string; mimeType: string; label: string; cell: string },
-  ): Promise<void> {
-    const fixture = await readFile(new URL(`../fixtures/${options.fixtureName}`, import.meta.url).pathname)
+    options: { fixture: Buffer; driveName: string; mimeType: string },
+  ): Promise<{ mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined }>; metadataRequests: () => number }> {
     const origin = 'http://127.0.0.1:4173'
     const mediaRequests: Array<{ range: string | undefined; authorization: string | undefined; resourceKey: string | undefined }> = []
     let metadataRequests = 0
@@ -796,7 +795,7 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
           return
         }
         const start = Number(match[1])
-        const end = Math.min(Number(match[2]), fixture.length - 1)
+        const end = Math.min(Number(match[2]), options.fixture.length - 1)
         mediaRequests.push({
           range: rangeHeader,
           authorization: request.headers()['authorization'],
@@ -807,11 +806,11 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
           headers: {
             ...cors,
             'Content-Type': options.mimeType,
-            'Content-Range': `bytes ${start}-${end}/${fixture.length}`,
+            'Content-Range': `bytes ${start}-${end}/${options.fixture.length}`,
             'Content-Length': String(end - start + 1),
-            ETag: `"e2e-${options.fixtureName}"`,
+            ETag: `"e2e-${options.driveName}"`,
           },
-          body: fixture.subarray(start, end + 1),
+          body: options.fixture.subarray(start, end + 1),
         })
         return
       }
@@ -824,7 +823,7 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
           id: DRIVE_FILE_ID,
           name: options.driveName,
           mimeType: options.mimeType,
-          size: String(fixture.length),
+          size: String(options.fixture.length),
           version: '1',
           md5Checksum: '0'.repeat(32),
           modifiedTime: '2026-12-18T00:00:00.000Z',
@@ -833,36 +832,44 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
         }),
       })
     })
+    return { mediaRequests, metadataRequests: () => metadataRequests }
+  }
 
+  async function gotoDriveOpen(page: Page, resourceKey: string): Promise<void> {
     const state = encodeURIComponent(
       JSON.stringify({
         ids: [DRIVE_FILE_ID],
         action: 'open',
         userId: 'e2e-user',
-        resourceKeys: { [DRIVE_FILE_ID]: 'resource_key_tabular' },
+        resourceKeys: { [DRIVE_FILE_ID]: resourceKey },
       }),
     )
     await page.goto(`/open?state=${state}`)
     await page.getByRole('button', { name: 'Connect Google Drive' }).click()
-    await expect(
-      page.getByRole('heading', { name: `Download this ${options.label} file to open it` }),
-    ).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Explicit full download')).toBeVisible()
-    expect(metadataRequests).toBeGreaterThan(0)
-    expect(mediaRequests).toHaveLength(0)
+  }
 
-    await page.getByRole('button', { name: 'Download and open in this tab' }).click()
+  async function verifyDriveStreamingPreview(
+    page: Page,
+    options: { fixtureName: string; driveName: string; mimeType: string; cell: string },
+  ): Promise<void> {
+    const fixture = await readFile(new URL(`../fixtures/${options.fixtureName}`, import.meta.url).pathname)
+    const routes = await setupDriveRoutes(page, {
+      fixture,
+      driveName: options.driveName,
+      mimeType: options.mimeType,
+    })
+    await gotoDriveOpen(page, 'resource_key_tabular')
     await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
       timeout: 45_000,
     })
     await expect(page.locator('.viewer-file-title')).toContainText(options.driveName)
-    await expect(page.getByText(/Non-Parquet Drive files are downloaded in full/i)).toBeVisible()
-    expect(mediaRequests.length).toBeGreaterThan(0)
-    for (const request of mediaRequests) {
+    await expect(page.getByText(/sequential byte-range requests/i).first()).toBeVisible()
+    expect(routes.metadataRequests()).toBeGreaterThan(0)
+    expect(routes.mediaRequests.length).toBeGreaterThan(0)
+    for (const request of routes.mediaRequests) {
       expect(request.authorization).toBe(`Bearer ${TOKEN}`)
       expect(request.resourceKey).toBe(`${DRIVE_FILE_ID}/resource_key_tabular`)
     }
-
     await page.getByRole('tab', { name: 'Data' }).click()
     await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.data-grid-viewport')).toContainText(options.cell)
@@ -874,23 +881,88 @@ test.describe('Google Drive non-Parquet snapshot consent (mocked API)', () => {
     expect(JSON.stringify(storage)).not.toContain(TOKEN)
   }
 
-  test('requires explicit full-download consent before opening a Drive CSV', async ({ page }) => {
-    await verifyDriveTabular(page, {
+  test('streams a Drive CSV preview without a full-download consent screen', async ({ page }) => {
+    await verifyDriveStreamingPreview(page, {
       fixtureName: 'sample.csv',
       driveName: 'drive-sample.csv',
       mimeType: 'text/csv',
-      label: 'CSV',
       cell: 'Alice',
     })
   })
 
-  test('requires explicit full-download consent before opening a Drive JSON', async ({ page }) => {
-    await verifyDriveTabular(page, {
+  test('streams a Drive JSON preview without a full-download consent screen', async ({ page }) => {
+    await verifyDriveStreamingPreview(page, {
       fixtureName: 'sample.json',
       driveName: 'drive-sample.json',
       mimeType: 'application/json',
-      label: 'JSON',
       cell: 'Alice',
     })
+  })
+
+  test('loads more Drive CSV rows in range chunks, then loads a full SQL snapshot only on demand', async ({
+    page,
+  }) => {
+    const rows = ['id,payload']
+    for (let index = 0; index < 200; index += 1) {
+      rows.push(`${index},${'x'.repeat(4800)}`)
+    }
+    const fixture = Buffer.from(rows.join('\n') + '\n', 'utf8')
+    const routes = await setupDriveRoutes(page, {
+      fixture,
+      driveName: 'large-drive.csv',
+      mimeType: 'text/csv',
+    })
+    await gotoDriveOpen(page, 'resource_key_large')
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    expect(routes.mediaRequests.length).toBeGreaterThan(0)
+    expect(routes.mediaRequests.length).toBeLessThan(5)
+    const firstRange = /^bytes=(\d+)-(\d+)$/.exec(routes.mediaRequests[0]?.range ?? '')
+    expect(firstRange).not.toBeNull()
+    expect(Number(firstRange![2]) - Number(firstRange![1]) + 1).toBeLessThan(fixture.length)
+
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('0')
+    const nextButton = page.getByRole('button', { name: 'Next', exact: true })
+    await expect(nextButton).toBeEnabled()
+    const requestsBeforeNext = routes.mediaRequests.length
+    await nextButton.click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.data-grid-viewport')).toContainText('100')
+    expect(routes.mediaRequests.length).toBeGreaterThan(requestsBeforeNext)
+    await expect(nextButton).toBeDisabled()
+
+    await page.getByRole('tab', { name: 'SQL' }).click()
+    await expect(page.getByText('Explicit full download for SQL')).toBeVisible()
+    await page.getByRole('button', { name: 'Load snapshot for SQL' }).click()
+    await page.getByRole('button', { name: 'Yes, load snapshot' }).click()
+    await expect(page.locator('#sql-editor')).toBeVisible({ timeout: 60_000 })
+    await page.locator('#sql-editor').fill('SELECT COUNT(*) AS total FROM dataset;')
+    await page.getByRole('button', { name: /^Run$/ }).click()
+    await expect(page.locator('.query-result')).toContainText('200', { timeout: 20_000 })
+  })
+
+  test('requires explicit full-download consent before opening a Drive Excel workbook', async ({
+    page,
+  }) => {
+    const fixture = await readFile(new URL('../fixtures/sample.xlsx', import.meta.url).pathname)
+    const routes = await setupDriveRoutes(page, {
+      fixture,
+      driveName: 'drive-sample.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    await gotoDriveOpen(page, 'resource_key_xlsx')
+    await expect(
+      page.getByRole('heading', { name: 'Download this Excel workbook file to open it' }),
+    ).toBeVisible({ timeout: 30_000 })
+    expect(routes.mediaRequests).toHaveLength(0)
+    await page.getByRole('button', { name: 'Download and open in this tab' }).click()
+    await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    expect(routes.mediaRequests.length).toBeGreaterThan(0)
+    await expect(page.locator('.table-picker select option')).toHaveCount(2)
   })
 })
