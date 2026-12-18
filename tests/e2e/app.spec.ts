@@ -53,6 +53,23 @@ test.describe('local viewer', () => {
     await expect(page.getByText(/valid Parquet file/i)).toBeVisible()
   })
 
+  test('keeps the column picker popover inside the viewport', async ({ page }) => {
+    await openLocalFile(page)
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-grid-row').first()).toBeVisible({ timeout: 30_000 })
+    await page.locator('.column-picker summary').click()
+    const popover = page.locator('.column-picker-popover')
+    await expect(popover).toBeVisible()
+    const box = await popover.boundingBox()
+    const viewport = page.viewportSize()
+    expect(box).not.toBeNull()
+    expect(viewport).not.toBeNull()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width)
+    await expect(popover.locator('.column-option-name').first()).toBeVisible()
+    await expect(popover.getByRole('button', { name: 'Apply' })).toBeVisible()
+  })
+
   test('runs bounded SQL, exports results and cancels a long query', async ({ page }) => {
     const externalRequests: string[] = []
     page.on('request', request => {
