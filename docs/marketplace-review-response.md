@@ -1,9 +1,9 @@
 # Marketplace review response and release checklist
 
-Status: prepared locally; production deployment and Google Cloud Console changes
-must be completed/confirmed by the product owner. Do not send the response or
-submit the listing for review until the owner has confirmed the final copy, the
-support email, and live tests.
+Status: repository changes deployed to production on 2026-12-18 (main commit
+`3711f40`). Google Cloud Console changes, live Drive Open with checks, and owner
+confirmation of the support email/copy remain. Do not send the response or submit
+the listing for review until those steps are complete.
 
 ## 1. Repository and deployment changes
 
@@ -86,6 +86,9 @@ production OAuth Web client and Marketplace SDK configuration).
      set `VITE_SUPPORT_EMAIL`, rebuild and redeploy before submitting.
 
 ## 3. English review response draft
+
+Send only after completing the Google Cloud Console checklist and confirming the
+support email and live Drive Open with checks.
 
 Subject: Response to Google Workspace Marketplace review – ParquetCat
 

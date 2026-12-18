@@ -350,3 +350,20 @@ CSV), WCAG checks, legal/support link and mailto checks, and mocked Drive
 CSV/JSON snapshot consent. Live Drive non-Parquet downloads and real
 `.xlsx`/DuckDB files beyond synthetic fixtures still require manual verification
 by the owner.
+
+
+### Production deployment log (2026-12-18)
+
+- Merged `feat/multi-format` into `main` and pushed commit `3711f40` to
+  `origin/main`; Cloudflare Workers Builds deployed the new production bundle
+  (`assets/index-BDP5GVQE.js`).
+- Verified live `/`, `/privacy`, `/terms`, `/support` return HTTP 200; the live
+  Support page displays `mailto:admin@frank-ruan.com`; live local CSV, JSON and
+  Parquet files opened with previews, and CSV SQL returned the expected row
+  count. Production CSP/security headers and the Excel DuckDB extension endpoint
+  were checked.
+- Google Cloud Console Drive UI Integration/Marketplace listing changes were not
+  made from the development environment; the owner must apply the checklist in
+  `docs/marketplace-review-response.md` and verify real Drive Open with flows.
+- Support email inbox delivery could not be verified programmatically; MX records
+  for `frank-ruan.com` resolve to Google Workspace. Owner confirmation is required.
