@@ -5,7 +5,8 @@
 ParquetCat is a local-first Apache Parquet-first viewer and SQL workspace for
 files on your device or Google Drive. Parquet files use footer metadata and
 byte-range previews. CSV, TSV, JSON, NDJSON, Excel `.xlsx`, SQLite and DuckDB
-files are also opened locally in the browser using DuckDB-Wasm or sql.js. There
+files are also processed locally in the browser; SQL queries run through
+DuckDB-Wasm or sql.js. There
 is no application backend. With visitor consent, aggregate page analytics is
 provided through Cloudflare Zaraz and Google Analytics 4; dataset bytes, file
 names, Drive IDs, SQL and tokens are never sent to analytics.

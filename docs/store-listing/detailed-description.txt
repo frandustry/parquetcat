@@ -1,11 +1,11 @@
-ParquetCat is a local-first data viewer and SQL workspace for Apache Parquet, CSV, and JSON files. It also opens TSV, NDJSON, Excel .xlsx, SQLite, and DuckDB files locally in your browser.
+ParquetCat is a local-first data viewer for Apache Parquet, CSV, and JSON files that can also run read-only SQL queries in your browser. It also opens TSV, NDJSON, Excel .xlsx, SQLite, and DuckDB files locally.
 
-Open a file from your device, or open Parquet, CSV, and JSON files from Google Drive™ using the Google Drive™ “Open with” menu. ParquetCat reads Parquet footer metadata first and fetches only the byte ranges needed for the selected rows and columns. Other supported formats are processed locally with DuckDB-Wasm or sql.js. Metadata, schemas, previews, and SQL results stay in your browser tab.
+Open a file from your device, or open Parquet, CSV, and JSON files from Google Drive™ using the Google Drive™ “Open with” menu. ParquetCat reads Parquet footer metadata first and streams or fetches only the data needed for the selected rows and columns. Supported files are processed locally in your browser; SQL queries use DuckDB-Wasm or sql.js in a Web Worker after the dataset is loaded. Metadata, schemas, previews, and SQL results stay in your browser tab.
 
 Key features:
 - Inspect metadata and schemas, including Parquet row groups, codecs, encodings, and writer statistics.
 - Preview data with column selection, pagination, and virtualized tables.
-- Run read-only SQL queries with bounded result sets and export results as CSV, JSON, or Parquet.
+- Run read-only SQL queries against the opened dataset with bounded result sets and export results as CSV, JSON, or Parquet. `.sql` script or dump files are not imported or executed.
 - Switch between worksheets in Excel .xlsx workbooks and between tables and views in SQLite and DuckDB databases.
 - Open Parquet, CSV, and JSON files directly from Google Drive™ using the official Google Drive™ “Open with” flow.
 - Use light and dark themes, keyboard navigation, and accessible controls.
